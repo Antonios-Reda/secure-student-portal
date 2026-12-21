@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure Student Portal - Presentation</title>
+<style>
+  :root{
+    --ink:#101828; --soft:#344054; --muted:#667085; --line:#e4e7ec;
+    --primary:#4338ca; --primary-soft:#eef2ff; --accent:#0891b2;
+    --ok:#047857; --danger:#b42318; --code-bg:#0f172a; --code-ink:#e2e8f0;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
+    background:#0b1120;color:var(--ink);overflow:hidden;
+  }
+  .deck{position:relative;height:100vh;width:100vw;display:flex;align-items:center;justify-content:center}
+  .slide{
+    display:none;position:absolute;inset:0;padding:0;
+    background:#fff;
+  }
+  .slide.active{display:flex;flex-direction:column}
+  .slide-inner{flex:1;padding:56px 72px;display:flex;flex-direction:column;justify-content:center;gap:18px;overflow:hidden}
+  .slide.dark{background:linear-gradient(140deg,#0b1120 0%,#1e1b4b 55%,#312e81 100%);color:#fff}
+  .slide.dark .slide-inner{color:#fff}
+
+  .kicker{text-transform:uppercase;letter-spacing:.14em;font-size:13px;font-weight:700;color:var(--primary)}
+  .slide.dark .kicker{color:#a5b4fc}
+  h1{font-size:64px;line-height:1.05;letter-spacing:-.03em}
+  h2{font-size:40px;line-height:1.15;letter-spacing:-.02em;margin-bottom:6px}
+  h3{font-size:20px;margin-bottom:4px}
+  p{font-size:19px;line-height:1.55;color:var(--soft);max-width:1000px}
+  .slide.dark p{color:#cbd5e1}
+  .lead{font-size:24px;line-height:1.5}
+  ul.bullets{list-style:none;display:grid;gap:12px;margin-top:6px}
+  ul.bullets li{position:relative;padding-left:30px;font-size:20px;line-height:1.5;color:var(--soft)}
+  ul.bullets li::before{content:"";position:absolute;left:6px;top:11px;width:9px;height:9px;border-radius:50%;background:var(--primary)}
+  .slide.dark ul.bullets li{color:#e2e8f0}
+  .slide.dark ul.bullets li::before{background:#a5b4fc}
+
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:34px;align-items:center}
+  .cols.tight{gap:22px}
+  .col{min-width:0}
+
+  .card{background:#f9fafb;border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+  .card h3{font-size:17px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:10px}
+  .card ul{list-style:none;display:grid;gap:7px;font-size:16px;color:var(--soft)}
+  .card li::before{content:"•";color:var(--primary);font-weight:700;margin-right:8px}
+
+  .stat{display:flex;gap:14px;margin-top:8px}
+  .stat div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:14px 22px}
+  .stat span{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#c7d2fe}
+  .stat strong{font-size:30px;color:#fff}
+
+  pre{
+    background:var(--code-bg);color:var(--code-ink);border-radius:14px;padding:18px 20px;
+    font-family:"Cascadia Code",Consolas,monospace;font-size:14.5px;line-height:1.55;overflow:auto;max-height:340px;
+  }
+  pre.bad{background:#450a0a;color:#fecaca}
+  pre.good{background:#052e2b;color:#a7f3d0}
+  code{font-family:"Cascadia Code",Consolas,monospace;background:#f2f4f7;padding:1px 6px;border-radius:5px;font-size:16px}
+  .slide.dark code{background:rgba(255,255,255,.12)}
+
+  img.shot{width:100%;border-radius:14px;border:1px solid var(--line);box-shadow:0 24px 50px -30px rgba(16,24,40,.7)}
+  .shot-wrap{display:flex;align-items:center;justify-content:center;flex:1;min-height:0}
+  .shot-wrap img{max-height:100%;width:auto;max-width:100%}
+
+  .table{width:100%;border-collapse:collapse;font-size:18px}
+  .table th{text-align:left;font-size:12.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);
+    padding:10px 14px;border-bottom:2px solid var(--line)}
+  .table td{padding:12px 14px;border-bottom:1px solid var(--line);color:var(--soft);vertical-align:top}
+  .table td b{color:var(--ink)}
+
+  .badge{display:inline-block;background:var(--primary-soft);color:var(--primary);border:1px solid #c7d2fe;
+    border-radius:999px;padding:5px 14px;font-size:14px;font-weight:600;margin-right:8px}
+  .badge.ok{background:#ecfdf5;color:var(--ok);border-color:#a7f3d0}
+  .badge.bad{background:#fef3f2;color:var(--danger);border-color:#fecdca}
+
+  .footer-bar{
+    display:flex;align-items:center;justify-content:space-between;gap:24px;
+    padding:12px 170px 20px 72px;font-size:13px;color:var(--muted);
+  }
+  .slide.dark .footer-bar{color:#94a3b8}
+  .progress{position:fixed;left:0;bottom:0;height:4px;background:var(--primary);width:0;transition:width .25s ease;z-index:10}
+  .counter{position:fixed;right:22px;bottom:16px;font-size:13px;color:var(--muted);background:rgba(255,255,255,.85);
+    border:1px solid var(--line);border-radius:999px;padding:5px 12px;z-index:11}
+  .hint{position:fixed;left:22px;bottom:16px;font-size:12.5px;color:#94a3b8;z-index:11}
+  .nav{position:fixed;right:18px;top:50%;transform:translateY(-50%);display:grid;gap:8px;z-index:11}
+  .nav button{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;cursor:pointer;
+    font-size:16px;color:var(--soft)}
+  .nav button:hover{background:var(--primary-soft)}
+  @media print{
+    body{overflow:visible;background:#fff}
+    .deck{display:block;height:auto}
+    .slide{display:flex!important;position:relative;page-break-after:always;height:100vh;width:100%}
+    .nav,.counter,.hint,.progress{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <!-- 1 ---------------------------------------------------------------- -->
+  <section class="slide dark active">
+    <div class="slide-inner">
+      <p class="kicker">Software Security · Course Project</p>
+      <h1>Secure Student<br>Portal</h1>
+      <p class="lead">A small student-management web application built so that four security ideas can be seen at
+        work: input validation, safe error handling, protection from SQL injection and cryptography.</p>
+      <div class="stat">
+        <div><span>Stack</span><strong>React + .NET</strong></div>
+        <div><span>Database</span><strong>SQL Server</strong></div>
+        <div><span>Screenshots</span><strong>3 live</strong></div>
+      </div>
+      <p style="font-size:16px;margin-top:18px;color:#94a3b8">
+        Antonios Reda · Abanoub Ibrahim · Hussein Taha · Abdelrahman El-Sayed · Ahmed Abdelmoneim · Mina Romany
+      </p>
+    </div>
+    <div class="footer-bar"><span>Use → / ← to move between slides</span><span>Secure Student Portal</span></div>
+  </section>
+
+  <!-- 2 ---------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">The problem</p>
+      <h2>A working website is not a secure website</h2>
+      <div class="cols">
+        <div class="col">
+          <p>“Does it work?” and “can it be broken?” are two different questions. A login page can check the
+            username and the password perfectly and still hand the whole database to anyone who types
+            <code>' OR '1'='1</code>.</p>
+          <p>Most real vulnerabilities come from a small number of repeated mistakes: unvalidated input, queries
+            built by gluing text, error pages that show the stack trace, and secrets stored where they can be
+            read.</p>
+        </div>
+        <div class="col">
+          <div class="card">
+            <h3>The four mistakes this project avoids</h3>
+            <ul>
+              <li>Trusting the browser to validate</li>
+              <li>Letting SQL text carry user values</li>
+              <li>Showing technical errors to the user</li>
+              <li>Storing passwords or IDs in clear text</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bar"><span>2 / 14</span><span>Secure Student Portal</span></div>
+  </section>
+
+  <!-- 3 ---------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">What we built</p>
+      <h2>Two roles, five screens, one small database</h2>
+      <div class="cols tight">
+        <div class="col">
+          <div class="card">
+            <h3>Student</h3>
+            <ul>
+              <li>Register with a validated form</li>
+              <li>Sign in and get a token</li>
+              <li>See profile and grades</li>
+              <li>Update only mobile and address</li>
+              <li>Change password</li>
+            </ul>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <h3>Administrator</h3>
+            <ul>
+              <li>Dashboard with counts and average GPA</li>
+              <li>Search by name or student number</li>
+              <li>Add, edit and delete a student</li>
+              <li>Every action written to the log</li>
+              <li>Security demonstration page</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <p style="font-size:17px">Three tables: <code>Users</code> → <code>Students</code> → <code>Grades</code>.
+        Deliberately small: every line has to be explainable out loud.</p>
+    </div>
+    <div class="footer-bar"><span>3 / 14</span><span>Secure Student Portal</span></div>
+  </section>
+
+  <!-- 4 ---------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">Architecture</p>
+      <h2>The browser never touches the database</h2>
+      <div class="cols tight">
+        <div class="col"><div class="card"><h3>React front end · :5173</h3>
+          <ul><li>Vite, React 18, React Router</li><li>Forms, tables, role-based routing</li>
+              <li>Holds the JWT after login</li></ul></div></div>
+        <div class="col"><div class="card"><h3>ASP.NET Core 8 API · :5080</h3>
+          <ul><li>One entrance for every request</li><li>Error middleware, JWT, rate limit</li>
+              <li>Validation, bcrypt, AES-GCM</li><li>EF Core for the data</li></ul></div></div>
+      </div>
+      <div class="cols tight" style="grid-template-columns:1fr">
+        <div class="col"><div class="card"><h3>Database · SQL Server (LocalDB) or SQLite</h3>
+          <ul><li>Users, Students, Grades</li><li>Passwords hashed, national ID encrypted</li>
+              <li>Connection string only on the server</li></ul></div></div>
+      </div>
+      <p style="font-size:17px">One entrance is the whole point: every security control lives in the same
+        pipeline, so there is no code path that skips it.</p>
+    </div>
+    <div class="footer-bar"><span>4 / 14</span><span>Secure Student Portal</span></div>
+  </section>
+
+  <!-- 5 ---------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner" style="gap:10px">
+      <p class="kicker">The application</p>
+      <h2 style="font-size:32px">Sign in and register</h2>
+      <div class="shot-wrap"><img class="shot" src="docs/screenshots/01-login.png" alt="Login screen"></div>
+    </div>
+    <div class="footer-bar"><span>5 / 14</span><span>Demo accounts: admin@portal.local / Admin@12345</span></div>
+  </section>
+
+  <!-- 6 ---------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner" style="gap:10px">
+      <p class="kicker">Requirement A</p>
+      <h2 style="font-size:32px">Input validation - and what a wrong value looks like</h2>
+      <div class="shot-wrap"><img class="shot" src="docs/screenshots/02-registration-validation.png" alt="Validation errors"></div>
+    </div>
+    <div class="footer-bar"><span>6 / 14</span><span>e-mail format · password strength · student number · 14-digit ID</span></div>
+  </section>
+
+  <!-- 7 ---------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">Requirement A · how</p>
+      <h2>Validation happens on the server, always</h2>
+      <div class="cols tight">
+        <div class="col">
+          <p style="font-size:17px">The browser checks the form so the user gets an answer immediately. That check
+            is a courtesy: turn JavaScript off, or send the request with <code>curl</code>, and it disappears.</p>
+          <p style="font-size:17px">The rules live in one class, each returning <code>null</code> or a message:</p>
+          <pre>EmailRegex  ^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$
+StudentNo   ^STU-\d{4}-\d{3}$
+NationalId  ^[0-9]{14}$
+Phone       ^01[0125][0-9]{8}$
+Password    8-72 chars, upper + lower + digit</pre>
+        </div>
+        <div class="col">
+          <pre>var errors = new Dictionary&lt;string, string[]&gt;();
+Add(errors, "email", InputValidator.ValidateEmail(request.Email));
+Add(errors, "password", InputValidator.ValidatePassword(request.Password));
+Add(errors, "nationalId", InputValidator.ValidateNationalId(request.NationalId));
+if (errors.Count > 0)
+    return ValidationProblem(new ValidationProblemDetails(errors));</pre>
+          <p style="font-size:17px"><b>Over-posting:</b> the update request contains only <code>Phone</code> and
+            <code>Address</code>, so a student cannot send <code>"gpa": 4.0</code> - the field does not exist.</p>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bar"><span>7 / 14</span><span>backend/Validation/InputValidator.cs</span></div>
+  </section>
+
+  <!-- 8 ---------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">Requirement B</p>
+      <h2>Error handling: a short message out, the details in the log</h2>
+      <div class="cols tight">
+        <div class="col">
+          <pre>catch (Exception exception)
+{
+    var reference = NewReference();          // 8F3A1C9B
+    _logger.LogError(exception,
+        "Unhandled exception. Reference {Reference}.", reference);
+
+    await WriteAsync(context, 500,
+        "Something went wrong on our side. Please try again later.",
+        reference);
+}</pre>
+        </div>
+        <div class="col">
+          <p style="font-size:18px">The user sees a general message and a reference code. The stack trace, the SQL
+            error and the inner exception go to <code>logs/app-2026-12-21.log</code>.</p>
+          <p style="font-size:18px">The reference connects the two: the user quotes it, the administrator finds the
+            exact line - and no table name, file path or framework version ever reaches the browser.</p>
+          <div class="card"><h3>Also handled</h3><ul>
+            <li>Failed logins: one message for both cases</li>
+            <li>Database failures: 409, not a stack trace</li>
+            <li>Deliberately broken endpoint to demonstrate it</li>
+          </ul></div>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bar"><span>8 / 14</span><span>backend/Middleware/ExceptionHandlingMiddleware.cs</span></div>
+  </section>
+
+  <!-- 9 ---------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">Requirement C</p>
+      <h2>SQL injection, shown live</h2>
+      <div class="cols tight">
+        <div class="col">
+          <pre class="bad">// THE WRONG WAY
+var sql = "SELECT StudentNumber, FullName FROM Students "
+        + "WHERE FullName LIKE '%" + term + "%'";
+
+// term =  ' OR '1'='1
+// WHERE FullName LIKE '%' OR '1'='1%'   → every row</pre>
+        </div>
+        <div class="col">
+          <pre class="good">// THE RIGHT WAY
+var sql = "SELECT StudentNumber, FullName FROM Students "
+        + "WHERE FullName LIKE @term";
+var p = command.CreateParameter();
+p.ParameterName = "@term";
+p.Value = "%" + term + "%";      // data, never SQL</pre>
+        </div>
+      </div>
+      <p style="font-size:18px">Every other query in the project is parameterised too - EF Core sends the
+        administrator's search text as a parameter, so the same attack does nothing.</p>
+    </div>
+    <div class="footer-bar"><span>9 / 14</span><span>Unsafe endpoint is Development-only</span></div>
+  </section>
+
+  <!-- 10 --------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner" style="gap:10px">
+      <p class="kicker">Requirement C · the result</p>
+      <h2 style="font-size:30px">Six rows from the unsafe query, zero from the safe one</h2>
+      <div class="shot-wrap"><img class="shot" src="docs/screenshots/05-sql-injection-demo.png" alt="SQL injection demonstration"></div>
+    </div>
+    <div class="footer-bar"><span>10 / 14</span><span>Input: ' OR '1'='1</span></div>
+  </section>
+
+  <!-- 11 --------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">Requirement D</p>
+      <h2>Cryptography: two different jobs, two different tools</h2>
+      <table class="table">
+        <thead><tr><th>Data</th><th>Tool</th><th>Reversible?</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td><b>Password</b></td><td>bcrypt, work factor 12</td><td><span class="badge bad">No</span></td>
+              <td>Nobody needs to read it. A stolen database must not hand over passwords.</td></tr>
+          <tr><td><b>National ID</b></td><td>AES-256-GCM</td><td><span class="badge ok">Yes, with the key</span></td>
+              <td>The owner must see it, so it has to be reversible - but unreadable at rest.</td></tr>
+        </tbody>
+      </table>
+      <pre>// AES-256-GCM: [ 12-byte nonce ][ ciphertext ][ 16-byte tag ]
+using var aes = new AesGcm(_key, TagSize);
+aes.Encrypt(nonce, plainBytes, cipherBytes, tag);   // tag = tamper detection</pre>
+      <p style="font-size:17px">The key is <b>not</b> in the database and <b>not</b> in the code: it comes from
+        <code>SSP_AES_KEY</code> or from <code>%APPDATA%\SecureStudentPortal\aes.key</code>, outside the project.</p>
+    </div>
+    <div class="footer-bar"><span>11 / 14</span><span>backend/Services/EncryptionService.cs · PasswordHasher.cs</span></div>
+  </section>
+
+  <!-- 12 --------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">Requirement D · proof</p>
+      <h2>What the database really stores</h2>
+      <div class="cols tight">
+        <div class="col">
+          <p style="font-size:17px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em">Stored column</p>
+          <pre>o+SjBSDsx/nEe401J8ow9R8HN7j92uoIslyKUeUsBAp+86B2ivWe2UsY</pre>
+        </div>
+        <div class="col">
+          <p style="font-size:17px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em">After decryption</p>
+          <pre class="good">30401011234567</pre>
+        </div>
+      </div>
+      <ul class="bullets">
+        <li>Passwords in <code>Users.PasswordHash</code> start with <code>$2a$12$</code> - no readable password anywhere.</li>
+        <li>The administrator sees <code>**********4567</code>; only the owner sees the full number.</li>
+        <li>Lose the key file and the national IDs are lost: that is what encryption at rest means.</li>
+      </ul>
+    </div>
+    <div class="footer-bar"><span>12 / 14</span><span>GET /api/security-demo/encryption-sample</span></div>
+  </section>
+
+  <!-- 13 --------------------------------------------------------------- -->
+  <section class="slide">
+    <div class="slide-inner">
+      <p class="kicker">Beyond the four requirements</p>
+      <h2>Four small additions that close obvious holes</h2>
+      <div class="cols tight">
+        <div class="col"><div class="card"><h3>JWT + roles</h3><ul>
+          <li><code>[Authorize(Roles = "Admin")]</code></li>
+          <li>The student id comes from the token, never the URL</li></ul></div>
+          <div class="card" style="margin-top:14px"><h3>Rate limit</h3><ul>
+          <li>10 login attempts per minute per client</li>
+          <li>Makes password guessing impractical</li></ul></div></div>
+        <div class="col"><div class="card"><h3>No user enumeration</h3><ul>
+          <li>One message for a wrong password and an unknown e-mail</li>
+          <li>Same response time in both cases</li></ul></div>
+          <div class="card" style="margin-top:14px"><h3>CORS</h3><ul>
+          <li>Only the front end origin may call the API</li>
+          <li>Another page cannot use the browser's credentials</li></ul></div></div>
+      </div>
+    </div>
+    <div class="footer-bar"><span>13 / 14</span><span>Program.cs</span></div>
+  </section>
+
+  <!-- 14 --------------------------------------------------------------- -->
+  <section class="slide dark">
+    <div class="slide-inner">
+      <p class="kicker">What we learned · and what is still missing</p>
+      <h2>Honest limits</h2>
+      <ul class="bullets">
+        <li>The token lives in <code>localStorage</code>; an <code>HttpOnly</code> cookie would be stronger.</li>
+        <li>Signing out does not revoke the token - it expires after one hour.</li>
+        <li>The demo runs on HTTP; a real deployment needs HTTPS.</li>
+        <li>No password reset, no audit table, no automated tests yet.</li>
+      </ul>
+      <p class="lead" style="margin-top:16px">Thank you. Questions?</p>
+      <p style="font-size:15px;color:#94a3b8;margin-top:10px">
+        Run it yourself: <code>dotnet run</code> in <code>backend</code>, <code>npm run dev</code> in
+        <code>frontend</code> - accounts are in the README.
+      </p>
+    </div>
+    <div class="footer-bar"><span>14 / 14</span><span>Secure Student Portal</span></div>
+  </section>
+
+</div>
+
+<div class="progress" id="progress"></div>
+<div class="counter" id="counter">1 / 14</div>
+<div class="nav">
+  <button onclick="step(-1)" aria-label="Previous slide">↑</button>
+  <button onclick="step(1)" aria-label="Next slide">↓</button>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  let index = 0;
+
+  function show(next) {
+    index = Math.max(0, Math.min(slides.length - 1, next));
+    slides.forEach((slide, i) => slide.classList.toggle('active', i === index));
+    document.getElementById('counter').textContent = (index + 1) + ' / ' + slides.length;
+    document.getElementById('progress').style.width = ((index + 1) / slides.length * 100) + '%';
+  }
+
+  function step(delta) { show(index + delta); }
+
+  document.addEventListener('keydown', (event) => {
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) { event.preventDefault(); step(1); }
+    if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); step(-1); }
+    if (event.key === 'Home') show(0);
+    if (event.key === 'End') show(slides.length - 1);
+    if (event.key.toLowerCase() === 'f') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+      else document.exitFullscreen();
+    }
+  });
+
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('.nav')) return;
+    step(event.clientX < window.innerWidth * 0.25 ? -1 : 1);
+  });
+
+  show(0);
+</script>
+</body>
+</html>

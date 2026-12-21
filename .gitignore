@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+node_modules/
+dist/
+
+# Local database (SQLite demo) and logs
+*.db
+*.db-shm
+*.db-wal
+backend/logs/
+
+# Secrets - never commit these
+*.key
+aes.key
+.env
+appsettings.Production.json

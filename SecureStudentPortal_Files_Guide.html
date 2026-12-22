@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secure Student Portal — شرح تفصيلي لكل ملفات المشروع</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-soft: #eff6ff;
+      --primary-text: #1d4ed8;
+      --accent: #0d9488;
+      --accent-soft: #f0fdfa;
+      --warn-bg: #fffbeb;
+      --warn-border: #f59e0b;
+      --warn-text: #92400e;
+      --tip-bg: #f5f3ff;
+      --tip-border: #8b5cf6;
+      --tip-text: #5b21b6;
+      --code-bg: #1e293b;
+      --code-text: #f8fafc;
+      --inline-code-bg: #eef2ff;
+      --inline-code-text: #3730a3;
+      --shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-alt: #1e293b;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: #283548;
+      --primary: #60a5fa;
+      --primary-soft: rgba(59, 130, 246, 0.15);
+      --primary-text: #93c5fd;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(20, 184, 166, 0.14);
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: #d97706;
+      --warn-text: #fcd34d;
+      --tip-bg: rgba(139, 92, 246, 0.14);
+      --tip-border: #a78bfa;
+      --tip-text: #ddd6fe;
+      --code-bg: #090d16;
+      --code-text: #e2e8f0;
+      --inline-code-bg: #1e293b;
+      --inline-code-text: #93c5fd;
+      --shadow: 0 6px 24px -4px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    code, .mono {
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    p code, li code, td code {
+      background: var(--inline-code-bg);
+      color: var(--inline-code-text);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.86em;
+      font-weight: 500;
+    }
+
+    /* Hero Banner (Non-fixed so it never blocks scrolling!) */
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0f766e 100%);
+      color: #ffffff;
+      padding: 2.5rem 1.5rem 2.25rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .hero-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+    }
+
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 0.3rem 0.85rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .theme-btn {
+      background: rgba(255, 255, 255, 0.15);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 0.45rem 1rem;
+      border-radius: 10px;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .theme-btn:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .hero h1 {
+      font-size: clamp(1.6rem, 3vw, 2.35rem);
+      font-weight: 800;
+      margin-bottom: 0.5rem;
+      line-height: 1.3;
+    }
+
+    .hero p {
+      color: #cbd5e1;
+      max-width: 820px;
+      font-size: 1.02rem;
+    }
+
+    /* Flow Pipeline */
+    .pipeline-box {
+      max-width: 1320px;
+      margin: 1.5rem auto 0;
+      padding: 0 1.5rem;
+    }
+
+    .pipeline-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.5rem;
+      box-shadow: var(--shadow);
+    }
+
+    .pipeline-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--primary-text);
+      margin-bottom: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .pipeline-steps {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .step-chip {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.45rem 0.8rem;
+      font-size: 0.84rem;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .step-chip span {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .step-arrow {
+      color: var(--primary);
+      font-weight: 800;
+      font-size: 1.1rem;
+    }
+
+    /* Controls Bar (Flows normally in page, never covers reading area) */
+    .controls-wrap {
+      max-width: 1320px;
+      margin: 1.25rem auto 0;
+      padding: 0 1.5rem;
+    }
+
+    .controls-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .search-input {
+      flex: 1 1 280px;
+      padding: 0.6rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .pill-btn {
+      padding: 0.42rem 0.85rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+
+    .pill-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary-text);
+    }
+
+    .pill-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    .action-btns {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .small-btn {
+      padding: 0.42rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .small-btn:hover {
+      background: var(--surface-alt);
+    }
+
+    /* Main Grid Layout */
+    .main-container {
+      max-width: 1320px;
+      margin: 1.5rem auto 3.5rem;
+      padding: 0 1.5rem;
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    /* Sidebar TOC */
+    .sidebar {
+      position: sticky;
+      top: 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.15rem;
+      box-shadow: var(--shadow);
+      max-height: calc(100vh - 2rem);
+      overflow-y: auto;
+    }
+
+    .sidebar-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .toc-group {
+      margin-bottom: 0.85rem;
+    }
+
+    .toc-group-label {
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-bottom: 0.35rem;
+      padding-right: 0.35rem;
+    }
+
+    .toc-link {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.38rem 0.6rem;
+      border-radius: 8px;
+      text-decoration: none;
+      color: var(--text);
+      font-size: 0.83rem;
+      font-weight: 600;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .toc-link:hover {
+      background: var(--primary-soft);
+      color: var(--primary-text);
+    }
+
+    .toc-sec {
+      font-size: 0.72rem;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 6px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    /* File Cards */
+    .cards-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1.35rem;
+    }
+
+    .file-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      scroll-margin-top: 1.25rem;
+      transition: border-color 0.2s;
+    }
+
+    .file-card:hover {
+      border-color: var(--primary);
+    }
+
+    .card-header {
+      padding: 1.15rem 1.4rem;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .file-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .file-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--primary);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.9rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .file-path {
+      font-family: 'JetBrains Mono', monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .badges-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .badge-layer {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid rgba(13, 148, 136, 0.25);
+    }
+
+    .badge-sec {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 0.22rem 0.65rem;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary-text);
+    }
+
+    .toggle-icon {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      font-weight: 800;
+      padding: 0.2rem 0.5rem;
+    }
+
+    .card-body {
+      padding: 1.4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .file-card.collapsed .card-body {
+      display: none;
+    }
+
+    .file-card.collapsed .card-header {
+      border-bottom: none;
+    }
+
+    .purpose-box {
+      background: var(--primary-soft);
+      border-right: 4px solid var(--primary);
+      padding: 0.9rem 1.1rem;
+      border-radius: 10px;
+      font-size: 0.98rem;
+      font-weight: 600;
+    }
+
+    .section-heading {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 0.6rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .details-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .details-list li {
+      position: relative;
+      padding-right: 1.35rem;
+      font-size: 0.94rem;
+      color: var(--text);
+    }
+
+    .details-list li::before {
+      content: "◆";
+      position: absolute;
+      right: 0;
+      top: 0.05rem;
+      color: var(--primary);
+      font-size: 0.78rem;
+    }
+
+    /* Functions Table */
+    .fn-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .fn-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    .fn-table th {
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      font-weight: 800;
+      text-align: right;
+      padding: 0.65rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .fn-table td {
+      padding: 0.7rem 0.9rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    .fn-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .fn-sig {
+      font-family: 'JetBrains Mono', monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--primary-text);
+      display: block;
+      margin-bottom: 0.25rem;
+    }
+
+    .http-tag {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      direction: ltr;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      margin-bottom: 4px;
+    }
+
+    .http-get { background: #dcfce7; color: #166534; }
+    .http-post { background: #dbeafe; color: #1e40af; }
+    .http-put { background: #fef3c7; color: #92400e; }
+    .http-delete { background: #fee2e2; color: #991b1b; }
+    .http-fn { background: var(--surface-alt); color: var(--text-muted); border: 1px solid var(--border); }
+
+    /* Viva / Defense Callout */
+    .tip-box {
+      background: var(--tip-bg);
+      border-right: 4px solid var(--tip-border);
+      padding: 0.85rem 1.1rem;
+      border-radius: 10px;
+      font-size: 0.91rem;
+      color: var(--tip-text);
+    }
+
+    .tip-box strong {
+      display: block;
+      margin-bottom: 0.2rem;
+      font-size: 0.93rem;
+    }
+
+    .empty-state {
+      display: none;
+      text-align: center;
+      padding: 3rem 1.5rem;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    footer {
+      text-align: center;
+      padding: 1.5rem;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 960px) {
+      .main-container {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        position: static;
+        max-height: none;
+      }
+    }
+
+    @media print {
+      .controls-wrap, .sidebar, .theme-btn, .toggle-icon {
+        display: none !important;
+      }
+      .main-container {
+        grid-template-columns: 1fr;
+      }
+      .file-card.collapsed .card-body {
+        display: flex !important;
+      }
+      .file-card {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="hero-top">
+        <span class="hero-badge">🛡️ Secure Student Portal • Architecture &amp; Code Walkthrough</span>
+        <button class="theme-btn" id="themeToggle" onclick="toggleTheme()">🌙 الوضع الليلي</button>
+      </div>
+      <h1>الدليل التفصيلي الشامل لملفات مشروع Secure Student Portal</h1>
+      <p>
+        شرح مبسط ومركز لدور كل ملف في الـ Backend (.NET Core) والـ Frontend (React)، وأهم آليات الحماية المطبقة فيه (JWT، AES-256-GCM، bcrypt، منع SQLi و IDOR)، مع تفصيل كل الـ Functions والـ Endpoints ونقاط المناقشة المتوقعة.
+      </p>
+    </div>
+  </header>
+
+  <!-- Architecture Request Pipeline -->
+  <section class="pipeline-box">
+    <div class="pipeline-card">
+      <div class="pipeline-title">🔄 رحلة الطلب (Request Lifecycle) من المتصفح لحد قاعدة البيانات:</div>
+      <div class="pipeline-steps">
+        <div class="step-chip">1. React UI <span>Register.jsx</span></div>
+        <span class="step-arrow">←</span>
+        <div class="step-chip">2. Fetch Wrapper <span>api.js (Bearer JWT)</span></div>
+        <span class="step-arrow">←</span>
+        <div class="step-chip">3. Error Shield <span>ExceptionHandlingMiddleware</span></div>
+        <span class="step-arrow">←</span>
+        <div class="step-chip">4. CORS &amp; RateLimit <span>Program.cs (10 req/min)</span></div>
+        <span class="step-arrow">←</span>
+        <div class="step-chip">5. AuthN &amp; AuthZ <span>JWT Claims &amp; Roles</span></div>
+        <span class="step-arrow">←</span>
+        <div class="step-chip">6. Controller &amp; Validation <span>InputValidator + Services</span></div>
+        <span class="step-arrow">←</span>
+        <div class="step-chip">7. EF Core DbContext <span>Parameterized SQL</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Controls Bar -->
+  <section class="controls-wrap">
+    <div class="controls-bar">
+      <input
+        type="text"
+        id="searchInput"
+        class="search-input"
+        placeholder="ابحث باسم الملف، اسم Function، أو مفهوم أمني (مثل: JWT, AES, IDOR, bcrypt, DummyHash)..."
+        oninput="filterCards()"
+      />
+      <div class="filter-pills" id="layerFilters">
+        <button class="pill-btn active" data-layer="all" onclick="setLayer('all', this)">الكل (14)</button>
+        <button class="pill-btn" data-layer="core" onclick="setLayer('core', this)">Core &amp; Data</button>
+        <button class="pill-btn" data-layer="security" onclick="setLayer('security', this)">Security Services</button>
+        <button class="pill-btn" data-layer="middleware" onclick="setLayer('middleware', this)">Validation &amp; Middleware</button>
+        <button class="pill-btn" data-layer="controllers" onclick="setLayer('controllers', this)">Controllers</button>
+        <button class="pill-btn" data-layer="frontend" onclick="setLayer('frontend', this)">Frontend</button>
+      </div>
+      <div class="action-btns">
+        <button class="small-btn" onclick="toggleAll(false)">فتح الكل</button>
+        <button class="small-btn" onclick="toggleAll(true)">طي الكل</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content -->
+  <main class="main-container">
+    <!-- Sidebar Index -->
+    <aside class="sidebar">
+      <div class="sidebar-title">📑 فهرس الملفات (14 ملف)</div>
+
+      <div class="toc-group">
+        <div class="toc-group-label">Core &amp; Database</div>
+        <a href="#file-1" class="toc-link"><span>1. Program.cs</span><span class="toc-sec">سكشن 3، 11</span></a>
+        <a href="#file-10" class="toc-link"><span>10. AppDbContext.cs</span><span class="toc-sec">سكشن 4، 9، 10</span></a>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-group-label">Security Services</div>
+        <a href="#file-3" class="toc-link"><span>3. TokenService.cs</span><span class="toc-sec">سكشن 11، 12</span></a>
+        <a href="#file-4" class="toc-link"><span>4. PasswordHasher.cs</span><span class="toc-sec">سكشن 10</span></a>
+        <a href="#file-5" class="toc-link"><span>5. EncryptionService.cs</span><span class="toc-sec">سكشن 10</span></a>
+        <a href="#file-6" class="toc-link"><span>6. KeyProvider.cs</span><span class="toc-sec">سكشن 10</span></a>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-group-label">Validation &amp; Middleware</div>
+        <a href="#file-7" class="toc-link"><span>7. InputValidator.cs</span><span class="toc-sec">سكشن 7</span></a>
+        <a href="#file-8" class="toc-link"><span>8. ExceptionHandling...</span><span class="toc-sec">سكشن 8</span></a>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-group-label">API Controllers</div>
+        <a href="#file-2" class="toc-link"><span>2. AuthController.cs</span><span class="toc-sec">سكشن 6، 11، 12</span></a>
+        <a href="#file-9" class="toc-link"><span>9. SecurityDemoController</span><span class="toc-sec">سكشن 8، 9</span></a>
+        <a href="#file-11" class="toc-link"><span>11. AdminController.cs</span><span class="toc-sec">سكشن 11</span></a>
+        <a href="#file-12" class="toc-link"><span>12. ProfileController.cs</span><span class="toc-sec">سكشن 11</span></a>
+      </div>
+
+      <div class="toc-group">
+        <div class="toc-group-label">Frontend (React)</div>
+        <a href="#file-13" class="toc-link"><span>13. api.js</span><span class="toc-sec">سكشن 3، 12</span></a>
+        <a href="#file-14" class="toc-link"><span>14. Register.jsx</span><span class="toc-sec">سكشن 7، 12</span></a>
+      </div>
+    </aside>
+
+    <!-- Cards Container -->
+    <div class="cards-list" id="cardsList">
+
+      <!-- FILE 1: Program.cs -->
+      <article class="file-card" id="file-1" data-layer="core">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">1</span>
+            <span class="file-path">backend/Program.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Core &amp; Pipeline</span>
+            <span class="badge-sec">سكشن 3 و 11</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> نقطة البداية (Entry Point) للـ Backend؛ مسؤول عن تسجيل الخدمات الأمنية (DI)، ضبط قاعدة البيانات، إعداد الـ JWT والـ CORS والـ Rate Limiter، وترتيب طبقات الـ Middleware بدقة.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>تسجيل اللوجات (Logging):</strong> يمسح المزودات الافتراضية ويفعّل التسجيل في الكونسول وملف يومي محمي داخل <code>logspp-yyyy-MM-dd.log</code> عبر <code>FileLoggerProvider</code>.</li>
+              <li><strong>مرونة قاعدة البيانات:</strong> يقرأ <code>Database:Provider</code>؛ لو <code>Sqlite</code> يستخدم <code>EnsureCreated()</code> للتشغيل السريع، ولو <code>SqlServer</code> (الافتراضي) يطبق الـ Migrations عبر <code>Migrate()</code>، ثم يشغل <code>DbSeeder.Seed</code>.</li>
+              <li><strong>دورات حياة الخدمات (DI Lifetimes):</strong> تسجيل <code>KeyProvider</code>، <code>EncryptionService</code>، <code>PasswordHasher</code>، و<code>TokenService</code> كـ <code>Singleton</code> (نسخة واحدة طوال عمر التطبيق)، بينما <code>AppDbContext</code> كـ <code>Scoped</code> لكل طلب.</li>
+              <li><strong>فحص قوة مفتاح JWT:</strong> يرفض تشغيل التطبيق تماماً (يرمي <code>InvalidOperationException</code>) لو <code>Jwt:Key</code> غير موجود أو أقل من 32 بايت (256-bit).</li>
+              <li><strong>سياسة CORS مقيدة:</strong> يسمح بالاتصال فقط من سيرفر التطوير الخاص بـ React (<code>localhost:5173</code> و <code>127.0.0.1:5173</code>) وليس من أي موقع عشوائي.</li>
+              <li><strong>Rate Limiting ضد التخمين:</strong> سياسة <code>"login"</code> بنظام Fixed Window تسمح بـ <strong>10 محاولات فقط في الدقيقة</strong> بدون طابور انتظار (<code>QueueLimit = 0</code>) وترجع <code>429 Too Many Requests</code>.</li>
+              <li><strong>الترتيب الحرج للـ Middleware:</strong> يبدأ بـ <code>ExceptionHandlingMiddleware</code> أولاً ليمسك أي خطأ يحصل في الطبقات التالية، ثم <code>UseCors</code>، ثم <code>UseRateLimiter</code>، ثم <code>UseAuthentication</code> (التحقق من الهوية)، ثم <code>UseAuthorization</code> (التحقق من الصلاحيات)، وأخيراً <code>MapControllers</code>.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال والتكوينات داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 38%;">التكوين / الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">AddDbContext&lt;AppDbContext&gt;(...)</span></td>
+                    <td>ربط المشروع بـ SQL Server أو SQLite حسب ملف الإعدادات.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">AddAuthentication().AddJwtBearer(...)</span></td>
+                    <td>تفعيل التحقق الصارم من التوكن (<code>Issuer</code>, <code>Audience</code>, <code>Lifetime</code>, <code>SigningKey</code>) مع <code>ClockSkew</code> دقيقة واحدة.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">AddRateLimiter(options =&gt; ...)</span></td>
+                    <td>إنشاء محدد معدل الطلبات المسمى <code>"login"</code> لحماية نقطة تسجيل الدخول من هجمات Brute-Force.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">app.UseMiddleware&lt;...&gt;()</span></td>
+                    <td>تفعيل معالج الأخطاء المركزي في مقدمة الـ Request Pipeline.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">DbSeeder.Seed(db, hasher, encryption)</span></td>
+                    <td>تهيئة البيانات الأولية (مثل حساب الأدمن الافتراضي) عند أول تشغيل للتطبيق.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            لو اتسألت: "ليه حطيت <code>ExceptionHandlingMiddleware</code> قبل <code>UseAuthentication</code>؟" — الإجابة: عشان أي استثناء يحصل في أي طبقة بعده (حتى داخل الفلاتر أو الكنترولرز أو الداتابيز) يمر عليه في الرجوع ويتحول لرسالة آمنة بكود Reference بدل ما يظهر Stack Trace للمستخدم.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 2: AuthController.cs -->
+      <article class="file-card" id="file-2" data-layer="controllers">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">2</span>
+            <span class="file-path">backend/Controllers/AuthController.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Controller</span>
+            <span class="badge-sec">سكشن 6 و 11 و 12</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> المتحكم المسؤول عن دورة حياة المصادقة (Authentication): تسجيل حساب طالب جديد، تسجيل الدخول وإصدار الـ JWT، تسجيل الخروج، والتأكد من هوية المستخدم عند عمل Refresh للصفحة.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>الحماية من Timing Attacks عبر <code>DummyHash</code>:</strong> تم تعريف هاش ثابت محسوب مسبقاً بـ bcrypt (work factor 12). إذا حاول مهاجم الدخول بإيميل غير موجود، يقوم السيرفر بتنفيذ <code>_passwordHasher.Verify</code> على <code>DummyHash</code> ليستهلك نفس الوقت (~0.3 ثانية) فلا يستطيع المهاجم معرفة هل الإيميل مسجل أم لا من سرعة الرد.</li>
+              <li><strong>رسالة خطأ موحدة (Anti-Enumeration):</strong> سواء كان الإيميل غير موجود أو كلمة المرور خاطئة، يرجع السيرفر نفس الرسالة <code>"Invalid e-mail or password."</code> بكود <code>401 Unauthorized</code>.</li>
+              <li><strong>تشفير فوري للرقم القومي:</strong> الرقم القومي الخام لا يُخزن أبداً؛ يُمرر مباشرة إلى <code>_encryption.Encrypt(...)</code> أثناء إنشاء الكائن في الذاكرة.</li>
+              <li><strong>تطبيع البيانات (Normalization):</strong> تحويل الإيميل لحروف صغيرة (<code>NormaliseEmail</code>) ورقم الطالب لحروف كبيرة (<code>ToUpperInvariant</code>) لمنع التكرار.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الـ Endpoints والدوال</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الـ Endpoint / الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-post">POST /api/auth/register</span>
+                      <span class="fn-sig">Register(RegisterRequest request)</span>
+                    </td>
+                    <td>يفحص جميع الحقول عبر <code>InputValidator</code>، يتأكد من عدم تكرار الإيميل ورقم الطالب، يشفر الرقم القومي، يعمل Hash للباسورد، يحفظ <code>User</code> و <code>Student</code>، ويرجع <code>201 Created</code> مع التوكن.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-post">POST /api/auth/login</span>
+                      <span class="fn-sig">Login(LoginRequest request)</span>
+                    </td>
+                    <td>مقيد بـ <code>[EnableRateLimiting("login")]</code>. يتحقق من الإيميل والباسورد (مع <code>DummyHash</code> لو الإيميل غير موجود) ويرجع <code>AuthResponse</code> يحتوي على JWT.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-post">POST /api/auth/logout</span>
+                      <span class="fn-sig">Logout()</span>
+                    </td>
+                    <td>محمي بـ <code>[Authorize]</code>. يسجل عملية الخروج في اللوج ويرجع <code>204 No Content</code> (بينما يقوم React بحذف التوكن من <code>localStorage</code> لأن JWT Stateless).</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/auth/me</span>
+                      <span class="fn-sig">Me()</span>
+                    </td>
+                    <td>محمي بـ <code>[Authorize]</code>. يقرأ <code>NameIdentifier</code> من التوكن ويجلب بيانات المستخدم الحالية ليحافظ React على الجلسة بعد إعادة تحميل الصفحة.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-fn">Private Helper</span>
+                      <span class="fn-sig">Add(errors, field, message)</span>
+                    </td>
+                    <td>دالة مساعدة تضيف رسالة الخطأ إلى قاموس <code>ValidationProblemDetails</code> فقط إذا لم تكن <code>null</code>.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            فكرة وجود <code>DummyHash</code> في <code>AuthController</code> من أقوى التفاصيل الأمنية في المشروع؛ لأن أغلب الأنظمة ترجع فوراً في 2 مللي ثانية لو الإيميل مش موجود وتأخذ 300 مللي ثانية لو الإيميل موجود، مما يكشف الإيميلات المسجلة عبر قياس الزمن (Side-Channel Timing Attack).
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 3: TokenService.cs -->
+      <article class="file-card" id="file-3" data-layer="security">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">3</span>
+            <span class="file-path">backend/Services/TokenService.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Security Service</span>
+            <span class="badge-sec">سكشن 11 و 12</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> توليد رموز الدخول الموقعة رقمياً (JWT - JSON Web Tokens) التي يحملها المتصفح ويرسلها في هيدر <code>Authorization: Bearer ...</code> لإثبات هوية المستخدم وصلاحياته.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>التوقيع الرقمي (HMAC-SHA256):</strong> يوقع التوكن باستخدام <code>SymmetricSecurityKey</code> مأخوذ من <code>Jwt:Key</code>، مما يمنع أي مستخدم من تعديل بيانات التوكن (مثل تغيير دوره من <code>Student</code> إلى <code>Admin</code>) لأن التوقيع سيفشل فوراً.</li>
+              <li><strong>تضمين الصلاحيات والهوية (Claims):</strong> يحقن داخل التوكن كلاً من <code>UserId</code>، <code>Email</code>، <code>Role</code> (الذي يعتمد عليه <code>[Authorize(Roles = "Admin")]</code>)، و<code>studentId</code> (الذي يعتمد عليه <code>ProfileController</code> لمنع IDOR).</li>
+              <li><strong>تحديد عمر التوكن:</strong> يضبط تاريخ انتهاء الصلاحية <code>expires</code> بناءً على <code>Jwt:ExpiryMinutes</code> (الافتراضي 60 دقيقة) لتقليل الخطر في حال سرقة التوكن.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">CreateToken(User user, Student? student)</span></td>
+                    <td>يبني قائمة الـ <code>Claims</code> (بما فيها <code>ClaimTypes.Role</code> و <code>studentId</code> إن وجد)، ينشئ <code>JwtSecurityToken</code> موقع بـ <code>HmacSha256</code>، ويعيد زوج <code>(Token, ExpiresAtUtc)</code>.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            التوكن JWT مش مشفر (مكتوب بـ Base64url وأي حد يقدر يقرأ محتواه)، لكنه <strong>موقّع (Signed)</strong>؛ يعني السيرفر يضمن إنه ماتعدلش، وعشان كده عمرنا ما بنحط جواه بيانات حساسة زي الباسورد أو الرقم القومي.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 4: PasswordHasher.cs -->
+      <article class="file-card" id="file-4" data-layer="security">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">4</span>
+            <span class="file-path">backend/Services/PasswordHasher.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Security Service</span>
+            <span class="badge-sec">سكشن 10</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> تجزئة كلمات المرور (One-way Hashing) والتحقق منها باستخدام خوارزمية <strong>bcrypt</strong> بحيث لا تُخزن أي كلمة مرور كنص واضح أو مشفر قابل للفك في قاعدة البيانات.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>لماذا Hashing وليس Encryption؟</strong> التشفير (Encryption) قابل للعكس بمجرد الحصول على المفتاح، أما الـ Hashing فهو عملية أحادية الاتجاه لا يمكن عكسها رياضياً.</li>
+              <li><strong>معامل التكلفة (Work Factor = 12):</strong> يعني تنفيذ $2^{12} = 4096$ جولة تشفير داخلية؛ بطيء كفاية لجعل هجمات التخمين بالـ GPU مكلفة جداً، وسريع كفاية للمستخدم الطبيعي (أقل من 0.3 ثانية).</li>
+              <li><strong>توليد Salt تلقائي:</strong> مكتبة <code>BCrypt.Net</code> تولد Salt عشوائياً فريداً لكل مستخدم وتدمجه داخل نص الهاش الناتج، مما يبطل هجمات Rainbow Tables.</li>
+              <li><strong>حماية ضد البيانات التالفة:</strong> تغليف <code>Verify</code> بـ <code>try-catch</code> يضمن عدم انهيار الـ Endpoint لو كان هناك هاش غير صالح في قاعدة البيانات.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">Hash(string password)</span></td>
+                    <td>يستدعي <code>BCrypt.HashPassword(password, workFactor: 12)</code> لإنتاج هاش آمن مدمج معه الـ Salt.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">Verify(string password, string storedHash)</span></td>
+                    <td>يقارن كلمة المرور المدخلة بالهاش المخزن بأمان ويعيد <code>true</code> أو <code>false</code> دون رمي استثناءات.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            لو اتسألت: "ليه ما استخدمناش SHA-256 للباسورد؟" — لأن SHA-256 مصمم ليكون سريعاً جداً (مليارات المحاولات في الثانية على كروت الشاشة)، بينما <code>bcrypt</code> مصمم ليكون بطيئاً ومستهلكاً للذاكرة مع قابلية زيادة الـ Work Factor مستقبلاً كلما زادت سرعة الأجهزة.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 5: EncryptionService.cs -->
+      <article class="file-card" id="file-5" data-layer="security">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">5</span>
+            <span class="file-path">backend/Services/EncryptionService.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Security Service</span>
+            <span class="badge-sec">سكشن 10</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> تشفير وفك تشفير البيانات الحساسة التي يحتاج النظام لاسترجاعها لاحقاً (تحديداً <strong>الرقم القومي للطالب</strong>) باستخدام خوارزمية <strong>AES-256-GCM</strong>، مع توفير دالة إخفاء (Masking) لعرض الأدمن.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>التشفير الموثّق (Authenticated Encryption - GCM):</strong> وضع <code>AesGcm</code> يجمع بين التشفير (السرية) والتوقيع (السلامة Integrity)؛ لو تغيرت بت واحدة في النص المشفر المخزن في الداتابيز، تفشل عملية فك التشفير فوراً وترمي <code>CryptographicException</code>.</li>
+              <li><strong>الهيكل الثنائي للقيمة المخزنة (Base64):</strong> يتكون الناتج من ثلاثة أجزاء متلاصقة:
+                <code>[ 12 bytes Nonce عشوائي ] + [ Ciphertext ] + [ 16 bytes Auth Tag ]</code>.</li>
+              <li><strong>عشوائية الـ Nonce:</strong> يتم توليد Nonce جديد بحجم 96-bit لكل عملية تشفير عبر <code>RandomNumberGenerator.GetBytes</code>، وبالتالي تشفير نفس الرقم القومي مرتين يعطي نصين مشفرين مختلفين تماماً.</li>
+              <li><strong>إخفاء البيانات (Data Masking):</strong> الدالة <code>Mask</code> تعرض آخر 4 أرقام فقط (<code>**********1234</code>) للأدمن تطبيقاً لمبدأ تقليل الصلاحيات (Least Privilege).</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">Encrypt(string plainText)</span></td>
+                    <td>يولد Nonce عشوائي 12 بايت، يشفر النص بـ <code>AesGcm</code>، يدمج <code>Nonce + Cipher + Tag</code> ويحولهم إلى نص Base64.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">Decrypt(string storedValue)</span></td>
+                    <td>يفك Base64، يقتطع الـ Nonce والـ Ciphertext والـ Tag، ويتحقق من سلامة الـ Tag أثناء فك التشفير.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">Mask(string value)</span></td>
+                    <td>دالة Static تستبدل جميع الخانات بنجوم <code>*</code> وتبقي آخر 4 أرقام فقط للعرض الإداري.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            الفرق الجوهري بين <code>PasswordHasher</code> و <code>EncryptionService</code>: الباسورد عملناله <strong>Hashing</strong> لأننا مش محتاجين نعرفه أبداً (بنقارن فقط)، إنما الرقم القومي عملناله <strong>Encryption</strong> لأن الطالب محتاج يشوفه في البروفايل بتاعه والأدمن محتاج يشوف آخر 4 أرقام منه.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 6: KeyProvider.cs -->
+      <article class="file-card" id="file-6" data-layer="security">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">6</span>
+            <span class="file-path">backend/Services/KeyProvider.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Key Management</span>
+            <span class="badge-sec">سكشن 10</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> إدارة مفتاح التشفير (AES-256 Key بطول 32 بايت) وتحميله من مكان معزول تماماً خارج الكود المصدري (Git) وخارج قاعدة البيانات.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>فصل المفتاح عن البيانات (Separation of Duties):</strong> تخزين المفتاح خارج قاعدة البيانات يضمن أنه حتى لو حصل المهاجم على نسخة كاملة من قاعدة البيانات (SQL Dump)، فلن يتمكن من فك تشفير الأرقام القومية.</li>
+              <li><strong>تسلسل الأولوية (Order of Precedence):</strong>
+                <br>1. متغير البيئة <code>SSP_AES_KEY</code> (الأفضل لبيئات التشغيل والسيرفرات).
+                <br>2. ملف خارج مجلد المشروع في <code>%APPDATA%\SecureStudentPortales.key</code> (أو المسار المحدد في <code>Security:EncryptionKeyPath</code>).
+                <br>3. التوليد التلقائي (عند أول تشغيل فقط): ينشئ مفتاحاً عشوائياً 32 بايت ويحفظه في الملف مع تسجيل تحذير في اللوج.</li>
+              <li><strong>التحقق من طول المفتاح:</strong> الدالة <code>EnsureKeyLength()</code> تتحقق أن المفتاح 32 بايت بالضبط (256 بت) وإلا توقف التشغيل فوراً.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">KeyProvider(config, env, logger)</span></td>
+                    <td>Constructor يبحث عن المفتاح بالترتيب (Environment Variable → Key File → Auto-Generate) ويحمله في الذاكرة.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">EnsureKeyLength()</span></td>
+                    <td>يتأكد أن مصفوفة البايتات <code>Key.Length == 32</code> لضمان توافقها مع AES-256.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            أكبر خطأ شائع في مشاريع الطلاب هو كتابة مفتاح التشفير Hardcoded جوه الكود أو في <code>appsettings.json</code> المرفوع على GitHub. ملف <code>KeyProvider.cs</code> بيحل المشكلة دي باحترافية عن طريق عزله في متغير بيئة أو مجلد <code>AppData</code> خارج المشروع.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 7: InputValidator.cs -->
+      <article class="file-card" id="file-7" data-layer="middleware">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">7</span>
+            <span class="file-path">backend/Validation/InputValidator.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Server Validation</span>
+            <span class="badge-sec">سكشن 7</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> خط الدفاع الأول ضد المدخلات الخبيثة أو غير الصالحة على السيرفر (Server-Side Validation) باستخدام تعبيرات نمطية (Compiled Regex) وقواعد صارمة لكل حقل.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>مبدأ انعدام الثقة بالمتصفح:</strong> فحص البيانات في React وحده لا يكفي لأن المهاجم يستطيع إرسال طلبات مباشرة للـ API عبر Postman أو cURL؛ لذا يعيد السيرفر فحص كل حقل بصرامة.</li>
+              <li><strong>مراعاة حد الـ 72 بايت في bcrypt:</strong> يفرض <code>MaxPasswordLength = 72</code> لأن خوارزمية bcrypt تتجاهل أي أحرف بعد البايت رقم 72.</li>
+              <li><strong>قواعد Regex مخصصة ومسرّعة (<code>RegexOptions.Compiled</code>):</strong>
+                <br>• رقم الطالب: <code>^STU-\d{4}-\d{3}$</code> (مثل <code>STU-2026-001</code>).
+                <br>• الموبايل المصري: <code>^01[0125][0-9]{8}$</code> (11 رقم يبدأ بـ 010 أو 011 أو 012 أو 015).
+                <br>• الرقم القومي المصري: <code>^[0-9]{14}$</code> (14 رقم بالضبط).
+                <br>• الاسم الكامل: يدعم الحروف بجميع اللغات <code>\p{L}</code> (عربي وإنجليزي) ويمنع الأرقام والرموز الخطرة.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">ValidateEmail / ValidatePassword</span></td>
+                    <td>فحص صيغة الإيميل وطوله (≤256)، وفحص قوة الباسورد (8–72 حرف، حرف كبير، حرف صغير، ورقم).</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">ValidateStudentNumber / ValidateNationalId</span></td>
+                    <td>التحقق من تنسيق الرقم الجامعي <code>STU-YYYY-NNN</code> وصحة الرقم القومي (14 رقم).</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">ValidateFullName / ValidatePhone / ValidateAddress</span></td>
+                    <td>فحص الاسم (3–80 حرف بدون أرقام)، والموبايل المصري الاختياري، وطول العنوان (≤200 حرف).</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">ValidateDepartment / ValidateLevel / ValidateGpa</span></td>
+                    <td>فحص بيانات الأدمن: اسم القسم، المستوى الدراسي (1–5)، والمعدل التراكمي (0.00–4.00).</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">NormaliseEmail(string email)</span></td>
+                    <td>تنظيف المسافات وتحويل الإيميل إلى حروف صغيرة لمنع تسجيل نفس الإيميل بحروف كبيرة/صغيرة مختلفة.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            استخدام Whitelisting في الـ Regex (تحديد المسموح به فقط مثل <code>^[0-9]{14}$</code>) أقوى بكثير من Blacklisting (محاولة منع رموز معينة مثل <code>'</code> أو <code>&lt;script&gt;</code>)، لأنه يغلق الباب أمام أي محاولة حقن من الأساس.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 8: ExceptionHandlingMiddleware.cs -->
+      <article class="file-card" id="file-8" data-layer="middleware">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">8</span>
+            <span class="file-path">backend/Middleware/ExceptionHandlingMiddleware.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Middleware</span>
+            <span class="badge-sec">سكشن 8</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> معالج الأخطاء المركزي؛ يلتقط أي استثناء غير متوقع في التطبيق ويمنع تسريب تفاصيل السيرفر أو قواعد البيانات (Stack Trace / SQL Errors) للمتصفح، مع ربط الخطأ بكود مرجعي للتتبع.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>منع تسريب المعلومات (Information Disclosure):</strong> إظهار تفاصيل الخطأ البرمجي للمستخدم يكشف للمهاجم نوع قاعدة البيانات، أسماء الجداول، ومسارات الملفات على السيرفر.</li>
+              <li><strong>آلية الكود المرجعي (Reference Code Bridge):</strong> يولد كوداً عشوائياً من 8 أحرف (مثل <code>7F3A1C9B</code>)؛ يرسله للمستخدم في رسالة مختصرة، ويسجل نفس الكود في ملف اللوج <code>logspp-*.log</code> بجانب الـ Stack Trace الكامل ليتمكن المطور من تتبع المشكلة بسهولة.</li>
+              <li><strong>تمييز أخطاء قاعدة البيانات:</strong> يلتقط <code>DbUpdateException</code> بشكل منفصل ويرجع <code>409 Conflict</code>، بينما أي خطأ عام آخر يرجع <code>500 Internal Server Error</code>.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">InvokeAsync(HttpContext context)</span></td>
+                    <td>يمرر الطلب للطبقة التالية داخل <code>try-catch</code>، ويلتقط <code>DbUpdateException</code> أو <code>Exception</code> ويسجلها في اللوج.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">NewReference()</span></td>
+                    <td>يولد معرفاً فريداً مختصراً من 8 حروف سداسية عشرية باستخدام <code>Guid.NewGuid().ToString("N")[..8]</code>.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">WriteAsync(context, status, msg, ref)</span></td>
+                    <td>يمسح الاستجابة (إذا لم تبدأ بعد) ويكتب JSON موحد يحتوي على <code>message</code> و <code>reference</code>.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            فكرة الـ <code>reference</code> بتحل المعادلة الصعبة في هندسة البرمجيات: إزاي تحافظ على سرية أخطاء السيرفر قدام المستخدمين والمهاجمين، وفي نفس الوقت تقدر كـ Support أو Developer توصل للسطر اللي ضرب بالظبط في اللوج لما المستخدم يبعتلك الكود!
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 9: SecurityDemoController.cs -->
+      <article class="file-card" id="file-9" data-layer="controllers">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">9</span>
+            <span class="file-path">backend/Controllers/SecurityDemoController.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Demo Controller</span>
+            <span class="badge-sec">سكشن 8 و 9</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> متحكم مخصص للأدمن فقط (<code>[Authorize(Roles = Roles.Admin)]</code>) لعرض مفاهيم الأمان عملياً أمام اللجنة/الفصل: مقارنة SQL Injection بين الطريقة الخاطئة والصحيحة، عرض التشفير الفعلي في الداتابيز، واختبار معالج الأخطاء.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>مفتاح أمان مزدوج (Feature Flag):</strong> الاستعلام غير الآمن (String Concatenation) معطّل افتراضياً ولا يعمل إلا إذا كانت القيمة <code>Demo:EnableUnsafeEndpoints = true</code> (مفعّلة في بيئة التطوير فقط).</li>
+              <li><strong>إثبات عملي لـ Parameterized Queries:</strong> عند إدخال حمولة حقن مثل <code>' OR '1'='1</code>، الاستعلام الخاطئ يكسر شرط <code>WHERE</code> ويجلب كل الطلاب، بينما الاستعلام الآمن يربط المدخل كـ <code>@term</code> فيبحث عنه كنص حرفي دون تنفيذ أوامر SQL.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الـ Endpoints والدوال</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 45%;">الـ Endpoint / الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/security-demo/sql-injection</span>
+                      <span class="fn-sig">SqlInjection(string term)</span>
+                    </td>
+                    <td>ينفذ نفس البحث بطريقتين (الدمج المباشر <code>unsafe</code> vs المعاملات <code>safe @term</code>) ويعرض النتيجة والـ SQL الناتج جنباً إلى جنب.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/security-demo/encryption-sample</span>
+                      <span class="fn-sig">EncryptionSample(int studentId)</span>
+                    </td>
+                    <td>يعرض القيمة المشفرة المخزنة فعلياً في عمود <code>NationalIdEncrypted</code> بجانب القيمة بعد فك تشفيرها في الذاكرة.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/security-demo/crash</span>
+                      <span class="fn-sig">Crash()</span>
+                    </td>
+                    <td>يرمي <code>InvalidOperationException</code> متعمداً لإثبات عمل <code>ExceptionHandlingMiddleware</code> وظهور كود الـ Reference للمستخدم وحفظ التفاصيل في اللوج.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-fn">Private Helper</span>
+                      <span class="fn-sig">RunAsync(string sql, string? param)</span>
+                    </td>
+                    <td>ينفذ استعلام ADO.NET مباشر على اتصال قاعدة البيانات مع إضافة <code>@term</code> عند التمرير الآمن.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            وجود <code>Demo:EnableUnsafeEndpoints</code> في الإعدادات يوضح وعيك بمخاطر ترك كود تجريبي مصاب (Vulnerable Demo Code) في بيئة الإنتاج (Production)، بالإضافة لتقييده بصلاحية <code>Admin</code> فقط.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 10: AppDbContext.cs -->
+      <article class="file-card" id="file-10" data-layer="core">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">10</span>
+            <span class="file-path">backend/Data/AppDbContext.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Database &amp; ORM</span>
+            <span class="badge-sec">سكشن 4 و 9 و 10</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> تعريف نموذج قاعدة البيانات الكامل باستخدام Entity Framework Core: الجداول الثلاثة (<code>Users</code>, <code>Students</code>, <code>Grades</code>)، العلاقات، الفهارس الفريدة، وقيود الحقول.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>الوقاية التلقائية من SQL Injection:</strong> الاعتماد على EF Core و LINQ يحول جميع الاستعلامات إلى Parameterized SQL تلقائياً.</li>
+              <li><strong>فصل جدول الحسابات عن بيانات الطلاب:</strong> جدول <code>Users</code> يحتوي على بيانات المصادقة والصلاحيات (<code>Email</code>, <code>PasswordHash</code>, <code>Role</code>)، وجدول <code>Students</code> يرتبط به بعلاقة <strong>1-to-1</strong>، وجدول <code>Grades</code> يرتبط بالطالب بعلاقة <strong>1-to-Many</strong>.</li>
+              <li><strong>حماية السلامة المرجعية (Database-level Constraints):</strong> فرض <code>IsUnique()</code> على <code>Email</code> و <code>StudentNumber</code> و <code>UserId</code> لمنع تكرار الحسابات حتى لو وصل طلبان في نفس اللحظة (Race Condition).</li>
+              <li><strong>تجهيز أعمدة التشفير والتجزئة:</strong> تخصيص <code>PasswordHash</code> بطول 256، و <code>NationalIdEncrypted</code> بطول 512 لاستيعاب الـ Base64 الناتج عن AES-GCM، مع تفعيل الحذف التتابعي <code>DeleteBehavior.Cascade</code>.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال والخصائص داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">العنصر / الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">DbSet&lt;User&gt; / DbSet&lt;Student&gt; / DbSet&lt;Grade&gt;</span></td>
+                    <td>تمثيل الجداول الثلاثة في قاعدة البيانات للتعامل معها عبر LINQ.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">OnModelCreating(ModelBuilder modelBuilder)</span></td>
+                    <td>تكوين المفاتيح الأساسية، الفهارس الفريدة (<code>HasIndex(...).IsUnique()</code>)، أطوال الأعمدة، دقة الأرقام العشرية، وعلاقات الحذف التتابعي.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            ليه عملنا <code>IsUnique()</code> في <code>AppDbContext</code> رغم إننا بنتحقق بـ <code>AnyAsync</code> في الكود؟ — لأن فحص الكود وحده معرض للـ Race Condition لو طلبين اتبعتوا في نفس اللحظة؛ قيد الـ Unique Index في الداتابيز هو الضمان النهائي.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 11: AdminController.cs -->
+      <article class="file-card" id="file-11" data-layer="controllers">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">11</span>
+            <span class="file-path">backend/Controllers/AdminController.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Controller (RBAC)</span>
+            <span class="badge-sec">سكشن 11</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> لوحة تحكم مدير النظام (Administrator) لإدارة سجلات الطلاب (عرض، بحث، إضافة، تعديل، حذف) وعرض إحصائيات النظام.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>التحكم بالصلاحيات (RBAC):</strong> السمة <code>[Authorize(Roles = Roles.Admin)]</code> أعلى الكلاس تضمن أن أي مستخدم يحمل توكن بدور <code>Student</code> سيُرفض فوراً بكود <code>403 Forbidden</code> قبل تنفيذ أي سطر داخل الكنترولر.</li>
+              <li><strong>بحث محمي ضد SQL Injection:</strong> استخدام <code>EF.Functions.Like(s.FullName, $"%{term}%")</code> يرسل نص البحث كـ SQL Parameter آمن تماماً.</li>
+              <li><strong>إخفاء الرقم القومي (Privacy by Design):</strong> داخل دالة <code>ToDto</code> يتم فك تشفير الرقم القومي ثم تمريره فوراً إلى <code>EncryptionService.Mask(...)</code> ليظهر للأدمن آخر 4 أرقام فقط (<code>**********1234</code>).</li>
+              <li><strong>توافق الحسابات بين SQL Server و SQLite:</strong> جلب قيم الـ GPA وحساب المتوسط في الذاكرة (<code>gpas.Average()</code>) لتفادي قيود SQLite في حساب <code>AVG()</code> على نوع <code>decimal</code>.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الـ Endpoints والدوال</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 45%;">الـ Endpoint / الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/admin/students</span>
+                      <span class="fn-sig">GetStudents(search, page, pageSize)</span>
+                    </td>
+                    <td>البحث الآمن بالاسم أو الرقم الجامعي مع تقسيم الصفحات (Pagination) بحد أقصى 100 سجل في الصفحة.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/admin/students/{id}</span>
+                      <span class="fn-sig">GetStudent(int id)</span>
+                    </td>
+                    <td>جلب تفاصيل طالب محدد مع إخفاء رقمه القومي.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/admin/stats</span>
+                      <span class="fn-sig">GetStats()</span>
+                    </td>
+                    <td>حساب إجمالي عدد الطلاب، عدد الدرجات المسجلة، ومتوسط المعدل التراكمي <code>averageGpa</code>.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-post">POST /api/admin/students</span>
+                      <span class="fn-sig">CreateStudent(CreateStudentRequest)</span>
+                    </td>
+                    <td>إضافة طالب جديد من لوحة الأدمن مع فحص المدخلات وتشفير الرقم القومي وتعيين كلمة مرور مبدئية.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-put">PUT /api/admin/students/{id}</span>
+                      <span class="fn-sig">UpdateStudent(int id, UpdateStudentRequest)</span>
+                    </td>
+                    <td>تعديل بيانات الطالب الأكاديمية والشخصية (الاسم، القسم، المستوى، الـ GPA، الهاتف، العنوان).</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-delete">DELETE /api/admin/students/{id}</span>
+                      <span class="fn-sig">DeleteStudent(int id)</span>
+                    </td>
+                    <td>حذف حساب الطالب <code>User</code> وبالتالي حذف ملفه الشخصي ودرجاته تلقائياً (Cascade Delete).</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-fn">Private Helper</span>
+                      <span class="fn-sig">ToDto(Student student)</span>
+                    </td>
+                    <td>تحويل كيان <code>Student</code> إلى <code>AdminStudentDto</code> مع تطبيق <code>Mask</code> على الرقم القومي.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            فرق مهم بين <code>401 Unauthorized</code> و <code>403 Forbidden</code>: لو المستخدم مش باعت توكن أصلاً ياخد <code>401</code>، أما لو طالب مسجل دخول وبعت التوكن بتاعه وحاول يفتح <code>/api/admin/students</code> ياخد <code>403</code> لأن السيرفر عرف هويته لكن صلاحياته (Role) لا تسمح.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 12: ProfileController.cs -->
+      <article class="file-card" id="file-12" data-layer="controllers">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">12</span>
+            <span class="file-path">backend/Controllers/ProfileController.cs</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Controller (Anti-IDOR)</span>
+            <span class="badge-sec">سكشن 11</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> بوابة الطالب لعرض ملفه الشخصي ودرجاته وتحديث بيانات التواصل وتغيير كلمة المرور — مصمم خصيصاً لمنع ثغرات <strong>IDOR</strong> و <strong>Mass Assignment</strong>.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>القضاء التام على ثغرة IDOR:</strong> جميع المسارات لا تقبل أي <code>{id}</code> في الرابط (<code>GET /api/profile</code> وليس <code>/api/profile/5</code>)؛ بل يتم استخراج <code>studentId</code> حصرياً من التوكن الموقّع (Claims)، مما يمنع أي طالب من تصفح أو تعديل بيانات زميله.</li>
+              <li><strong>منع ثغرة Mass Assignment (Over-posting):</strong> في دالة <code>UpdateProfile</code>، الكود يقوم بتحديث حقلين فقط (<code>Phone</code> و <code>Address</code>)؛ وبالتالي حتى لو أرسل المهاجم <code>"gpa": 4.0</code> أو <code>"role": "Admin"</code> في الـ JSON، يتم تجاهلها تماماً.</li>
+              <li><strong>حق الوصول للمالك (Owner Access):</strong> بعكس شاشة الأدمن، يسمح <code>ToProfile</code> للطالب برؤية رقمه القومي كاملاً بعد فك تشفيره لأنه صاحب البيانات.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الـ Endpoints والدوال</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 45%;">الـ Endpoint / الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/profile</span>
+                      <span class="fn-sig">GetProfile()</span>
+                    </td>
+                    <td>يجلب الملف الشخصي والدرجات والرقم القومي مفكوك التشفير للطالب صاحب التوكن الحالي.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-put">PUT /api/profile</span>
+                      <span class="fn-sig">UpdateProfile(UpdateProfileRequest)</span>
+                    </td>
+                    <td>يسمح للطالب بتحديث رقم الهاتف والعنوان فقط بعد التحقق منهما عبر <code>InputValidator</code>.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-put">PUT /api/profile/password</span>
+                      <span class="fn-sig">ChangePassword(ChangePasswordRequest)</span>
+                    </td>
+                    <td>يتحقق أولاً من كلمة المرور الحالية (<code>Verify</code>)، ثم يفحص قوة الجديدة ويحفظ الهاش الجديد.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-get">GET /api/profile/grades</span>
+                      <span class="fn-sig">GetGrades()</span>
+                    </td>
+                    <td>يجلب قائمة درجات المواد الخاصة بالطالب مرتبة أبجدياً باسم المادة.</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <span class="http-tag http-fn">Private Helpers</span>
+                      <span class="fn-sig">CurrentStudentId() / ToProfile(Student)</span>
+                    </td>
+                    <td>استخراج <code>studentId</code> من الـ JWT Claims بأمان، وتحويل بيانات الطالب إلى <code>ProfileDto</code>.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            ثغرة <strong>IDOR</strong> (Broken Object Level Authorization) هي رقم #1 في قائمة OWASP API Top 10. في مشروعنا منعناها من الجذور لأننا لم نعتمد على أي ID قادم من الـ Client، بل اعتمدنا على الـ Claim الموقّع داخل الـ JWT.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 13: frontend/src/api.js -->
+      <article class="file-card" id="file-13" data-layer="frontend">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">13</span>
+            <span class="file-path">frontend/src/api.js</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Frontend API Layer</span>
+            <span class="badge-sec">سكشن 3 و 12</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> الطبقة المركزية في تطبيق React المسؤولة عن جميع طلبات الشبكة (<code>fetch</code>)، إرفاق توكن الدخول تلقائياً، إدارة الجلسة في <code>localStorage</code>، وتوحيد معالجة أخطاء السيرفر.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>مركزية التوكن (Single Source of Truth):</strong> بدلاً من تكرار إضافة <code>Authorization: Bearer ...</code> في كل صفحة، تقوم دالة <code>api()</code> بإرفاقه تلقائياً لأي طلب محمي (<code>auth = true</code>).</li>
+              <li><strong>التعامل الذكي مع انتهاء الجلسة (Auto Logout on 401):</strong> إذا رد السيرفر بكود <code>401 Unauthorized</code> (انتهاء صلاحية التوكن مثلاً)، تقوم الدالة تلقائياً باستدعاء <code>clearSession()</code> لمسح التوكن القديم.</li>
+              <li><strong>ترجمة أخطاء ASP.NET Validation:</strong> دالة <code>readError</code> تفهم كلاً من صيغة الخطأ العامة <code>{ message, reference }</code> وصيغة <code>ValidationProblemDetails</code> القادمة من .NET <code>{ errors: { Field: [...] } }</code> وتحول أسماء الحقول إلى camelCase لتظهر تحت كل حقل في React.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال والكائنات داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الدالة / الكائن</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">class ApiError extends Error</span></td>
+                    <td>كائن خطأ مخصص يحمل <code>message</code>، <code>status</code>، قاموس أخطاء الحقول <code>fields</code>، وكود التتبع <code>reference</code>.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">getToken / setSession / clearSession / getStoredUser</span></td>
+                    <td>دوال إدارة حفظ واسترجاع وحذف <code>ssp_token</code> و <code>ssp_user</code> في <code>localStorage</code>.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">readError(data)</span></td>
+                    <td>توحيد استخراج رسائل الخطأ وأخطاء الحقول وكود المرجع من استجابة السيرفر.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">api(path, { method, body, auth })</span></td>
+                    <td>الدالة الأساسية التي تنفذ <code>fetch</code>، تضيف هيدر JSON والـ Bearer Token، وتعالج أكواد 204 و 401 والأخطاء.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">authApi / profileApi / adminApi / demoApi</span></td>
+                    <td>واجهات برمجية نظيفة تجمع كل Endpoints المشروع في مجموعات منظمة لكل دور.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            فصل طبقة الـ API في ملف مستقل <code>api.js</code> يطبق مبدأ Separation of Concerns، ويخلي مكونات الواجهة (Components) نظيفة ومش شايلة هم تفاصيل الـ HTTP headers أو تحليل أخطاء السيرفر.
+          </div>
+        </div>
+      </article>
+
+      <!-- FILE 14: frontend/src/pages/Register.jsx -->
+      <article class="file-card" id="file-14" data-layer="frontend">
+        <div class="card-header" onclick="toggleCard(this)">
+          <div class="file-title-wrap">
+            <span class="file-num">14</span>
+            <span class="file-path">frontend/src/pages/Register.jsx</span>
+          </div>
+          <div class="badges-wrap">
+            <span class="badge-layer">Frontend Page</span>
+            <span class="badge-sec">سكشن 7 و 12</span>
+            <span class="toggle-icon">▼</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="purpose-box">
+            <strong>الهدف الأساسي:</strong> شاشة إنشاء حساب طالب جديد في React؛ تجسد عملياً مفهوم <strong>التحقق المزدوج (Client-Side UX Validation + Server-Side Security Validation)</strong> وتكمل رحلة التسجيل والدخول التلقائي.
+          </div>
+          <div>
+            <h3 class="section-heading">🔐 أهم التفاصيل الأمنية والمعمارية</h3>
+            <ul class="details-list">
+              <li><strong>التحقق المزدوج (Defense in Depth):</strong> الدالة <code>validate(form)</code> تطبق نفس قواعد <code>InputValidator.cs</code> على المتصفح لإعطاء الطالب تنبيهاً فورياً دون انتظار السيرفر (تحسين تجربة المستخدم UX)، بينما يعيد السيرفر فحص كل شيء كضمان أمني فعلي.</li>
+              <li><strong>عرض أخطاء السيرفر على مستوى الحقل:</strong> في حالة رفض السيرفر لأي حقل (مثل تكرار الإيميل أو الرقم الجامعي)، يلتقط <code>catch (err)</code> قاموس <code>err.fields</code> ويعرض الرسالة الحمراء تحت الحقل المحدد مباشرة.</li>
+              <li><strong>إدارة حالة الإرسال (Prevent Double Submit):</strong> تعطيل زر التسجيل أثناء الاتصال بالسيرفر (<code>disabled={busy}</code>) لمنع إرسال الطلب مرتين بالخطأ.</li>
+            </ul>
+          </div>
+          <div>
+            <h3 class="section-heading">⚙️ أهم الدوال داخل الملف</h3>
+            <div class="fn-table-wrap">
+              <table class="fn-table">
+                <thead>
+                  <tr>
+                    <th style="width: 42%;">الدالة</th>
+                    <th>الوظيفة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="fn-sig">validate(form)</span></td>
+                    <td>فحص فوري في المتصفح للاسم، الإيميل، رقم الطالب (<code>STU-YYYY-NNN</code>)، الرقم القومي (14 رقم)، الموبايل، وتعقيد وتطابق كلمة المرور.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">update(name, value)</span></td>
+                    <td>تحديث حالة الحقول (Controlled Inputs) في React عند الكتابة.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">handleSubmit(event)</span></td>
+                    <td>يمنع إعادة تحميل الصفحة، يشغل <code>validate</code> المحلي، يرسل البيانات عبر <code>authApi.register(form)</code>، يحفظ الجلسة بـ <code>signIn(session)</code>، ويوجه الطالب للصفحة الرئيسية.</td>
+                  </tr>
+                  <tr>
+                    <td><span class="fn-sig">field(name, label, props)</span></td>
+                    <td>دالة مساعدة (Render Helper) لبناء عنصر الإدخال وإظهار رسالة الخطأ أسفله بشكل موحد.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="tip-box">
+            <strong>💡 نقطة ذكية للمناقشة:</strong>
+            استخدام خاصية <code>noValidate</code> على عنصر <code>&lt;form&gt;</code> يعطل رسائل المتصفح الافتراضية القبيحة، ويسمح لنا بعرض رسائل خطأ مخصصة وواضحة تحت كل حقل سواء جاءت من الفحص المحلي أو من السيرفر.
+          </div>
+        </div>
+      </article>
+
+      <div class="empty-state" id="emptyState">
+        🔍 مفيش ملف مطابق لكلمة البحث أو الفلتر الحالي.. جرب تمسح البحث أو تختار "الكل".
+      </div>
+
+    </div>
+  </main>
+
+  <footer>
+    Secure Student Portal — Complete Code &amp; Security Architecture Reference Guide
+  </footer>
+
+  <script>
+    let currentLayer = 'all';
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const btn = document.getElementById('themeToggle');
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      btn.textContent = next === 'dark' ? '☀️ الوضع النهاري' : '🌙 الوضع الليلي';
+      try { localStorage.setItem('ssp_guide_theme', next); } catch (e) {}
+    }
+
+    (function initTheme() {
+      try {
+        const saved = localStorage.getItem('ssp_guide_theme');
+        if (saved === 'dark') {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          document.getElementById('themeToggle').textContent = '☀️ الوضع النهاري';
+        }
+      } catch (e) {}
+    })();
+
+    function toggleCard(headerEl) {
+      const card = headerEl.closest('.file-card');
+      card.classList.toggle('collapsed');
+      const icon = headerEl.querySelector('.toggle-icon');
+      icon.textContent = card.classList.contains('collapsed') ? '◀' : '▼';
+    }
+
+    function toggleAll(collapse) {
+      document.querySelectorAll('.file-card').forEach(card => {
+        if (collapse) {
+          card.classList.add('collapsed');
+          card.querySelector('.toggle-icon').textContent = '◀';
+        } else {
+          card.classList.remove('collapsed');
+          card.querySelector('.toggle-icon').textContent = '▼';
+        }
+      });
+    }
+
+    function setLayer(layer, btnEl) {
+      currentLayer = layer;
+      document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+      btnEl.classList.add('active');
+      filterCards();
+    }
+
+    function filterCards() {
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const cards = document.querySelectorAll('.file-card');
+      let visibleCount = 0;
+
+      cards.forEach(card => {
+        const layerMatch = currentLayer === 'all' || card.getAttribute('data-layer') === currentLayer;
+        const textMatch = !query || card.innerText.toLowerCase().includes(query);
+
+        if (layerMatch && textMatch) {
+          card.style.display = '';
+          visibleCount++;
+        } else {
+          card.style.display = 'none';
+        }
+      });
+
+      document.getElementById('emptyState').style.display = visibleCount === 0 ? 'block' : 'none';
+    }
+  </script>
+</body>
+</html>

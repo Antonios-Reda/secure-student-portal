@@ -1,0 +1,1556 @@
+﻿==================== backend/Program.cs ====================
+using System.Text;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using SecureStudentPortal.Api.Data;
+using SecureStudentPortal.Api.Middleware;
+using SecureStudentPortal.Api.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ---------------------------------------------------------------------------
+// 1. Logging: console + a protected file log (logs\app-yyyy-MM-dd.log)
+// ---------------------------------------------------------------------------
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
+builder.Logging.AddProvider(new FileLoggerProvider(Path.Combine(builder.Environment.ContentRootPath, "logs")));
+
+// ---------------------------------------------------------------------------
+// 2. Database. SQL Server is the normal choice on Windows.
+//    Setting Database:Provider = Sqlite gives a zero-install demo database.
+// ---------------------------------------------------------------------------
+var providerName = builder.Configuration["Database:Provider"] ?? "SqlServer";
+var useSqlite = string.Equals(providerName, "Sqlite", StringComparison.OrdinalIgnoreCase);
+
+builder.Services.AddDbContext<AppDbContext>(options =>
+{
+    if (useSqlite)
+        options.UseSqlite(builder.Configuration.GetConnectionString("Sqlite") ?? "Data Source=portal.db");
+    else
+        options.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer"));
+});
+
+// ---------------------------------------------------------------------------
+// 3. Our own security services
+// ---------------------------------------------------------------------------
+builder.Services.AddSingleton<KeyProvider>();
+builder.Services.AddSingleton<EncryptionService>();
+builder.Services.AddSingleton<PasswordHasher>();
+builder.Services.AddSingleton<TokenService>();
+
+// ---------------------------------------------------------------------------
+// 4. JWT authentication. The key must come from configuration, never from code.
+// ---------------------------------------------------------------------------
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var jwtKey = jwtSection["Key"];
+if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Jwt:Key is missing or shorter than 32 bytes. Set it in appsettings.Development.json, " +
+        "or with 'dotnet user-secrets set \"Jwt:Key\" \"<a long random string>\"'.");
+}
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSection["Issuer"],
+            ValidAudience = jwtSection["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+builder.Services.AddControllers();
+
+// The React dev server runs on another port, so it needs CORS permission.
+builder.Services.AddCors(options => options.AddPolicy("frontend", policy => policy
+    .WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
+    .AllowAnyHeader()
+    .AllowAnyMethod()));
+
+// Ten login attempts per minute per client - slows down password guessing.
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter("login", limiter =>
+    {
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.PermitLimit = 10;
+        limiter.QueueLimit = 0;
+    });
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
+
+var app = builder.Build();
+
+// ---------------------------------------------------------------------------
+// 5. Middleware order matters:
+//    errors first (so every later failure is caught), then CORS, then auth.
+// ---------------------------------------------------------------------------
+app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseCors("frontend");
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+
+// Optional: serve the built React app from this same project (wwwroot).
+app.UseDefaultFiles();
+app.UseStaticFiles();
+if (File.Exists(Path.Combine(app.Environment.WebRootPath ?? app.Environment.ContentRootPath, "index.html")))
+    app.MapFallbackToFile("index.html");
+
+// ---------------------------------------------------------------------------
+// 6. Create the database if needed and fill it the first time.
+// ---------------------------------------------------------------------------
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    if (useSqlite)
+        db.Database.EnsureCreated();   // the demo database has no migrations
+    else
+        db.Database.Migrate();         // SQL Server: apply EF Core migrations
+
+    DbSeeder.Seed(
+        db,
+        scope.ServiceProvider.GetRequiredService<PasswordHasher>(),
+        scope.ServiceProvider.GetRequiredService<EncryptionService>());
+}
+
+app.Run();
+
+==================== backend/Controllers/AuthController.cs ====================
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using SecureStudentPortal.Api.Data;
+using SecureStudentPortal.Api.Dtos;
+using SecureStudentPortal.Api.Models;
+using SecureStudentPortal.Api.Services;
+using SecureStudentPortal.Api.Validation;
+
+namespace SecureStudentPortal.Api.Controllers;
+
+[ApiController]
+[Route("api/auth")]
+public class AuthController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly PasswordHasher _passwordHasher;
+    private readonly TokenService _tokenService;
+    private readonly EncryptionService _encryption;
+    private readonly ILogger<AuthController> _logger;
+
+    // A fixed hash used only to keep the login response time the same whether or not
+    // the e-mail exists. Without it an attacker could guess which e-mails are registered.
+    private static readonly string DummyHash = BCrypt.Net.BCrypt.HashPassword("timing-only", 12);
+
+    public AuthController(AppDbContext db, PasswordHasher passwordHasher, TokenService tokenService,
+        EncryptionService encryption, ILogger<AuthController> logger)
+    {
+        _db = db;
+        _passwordHasher = passwordHasher;
+        _tokenService = tokenService;
+        _encryption = encryption;
+        _logger = logger;
+    }
+
+    /// <summary>Creates a student account and its profile.</summary>
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        Add(errors, "fullName", InputValidator.ValidateFullName(request.FullName));
+        Add(errors, "email", InputValidator.ValidateEmail(request.Email));
+        Add(errors, "password", InputValidator.ValidatePassword(request.Password));
+        Add(errors, "studentNumber", InputValidator.ValidateStudentNumber(request.StudentNumber));
+        Add(errors, "nationalId", InputValidator.ValidateNationalId(request.NationalId));
+        Add(errors, "phone", InputValidator.ValidatePhone(request.Phone));
+
+        if (request.Password != request.ConfirmPassword)
+            Add(errors, "confirmPassword", "The two passwords do not match.");
+
+        if (errors.Count > 0)
+            return ValidationProblem(new ValidationProblemDetails(errors));
+
+        var email = InputValidator.NormaliseEmail(request.Email!);
+        var studentNumber = request.StudentNumber!.Trim().ToUpperInvariant();
+
+        if (await _db.Users.AnyAsync(u => u.Email == email))
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["email"] = new[] { "An account with this e-mail already exists." }
+            }));
+
+        if (await _db.Students.AnyAsync(s => s.StudentNumber == studentNumber))
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["studentNumber"] = new[] { "This student number is already registered." }
+            }));
+
+        var user = new User
+        {
+            Email = email,
+            PasswordHash = _passwordHasher.Hash(request.Password!),
+            Role = Roles.Student
+        };
+
+        var student = new Student
+        {
+            StudentNumber = studentNumber,
+            FullName = request.FullName!.Trim(),
+            Department = "Computer Science",       // a new student starts in the default department
+            Level = 1,
+            Gpa = 0m,
+            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            Address = null,
+            // The only place the plain national ID exists is this method's memory.
+            NationalIdEncrypted = _encryption.Encrypt(request.NationalId!.Trim())
+        };
+
+        user.Student = student;
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+
+        _logger.LogInformation("New student account created: {StudentNumber}.", student.StudentNumber);
+
+        var (token, expiresAt) = _tokenService.CreateToken(user, student);
+        return StatusCode(StatusCodes.Status201Created,
+            new AuthResponse(token, expiresAt, user.Role, student.FullName, student.Id));
+    }
+
+    /// <summary>Checks the e-mail and password and returns a JWT.</summary>
+    [HttpPost("login")]
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> Login([FromBody] LoginRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+            return BadRequest(new { message = "E-mail and password are required." });
+
+        var email = InputValidator.NormaliseEmail(request.Email);
+        var user = await _db.Users
+            .Include(u => u.Student)
+            .FirstOrDefaultAsync(u => u.Email == email);
+
+        if (user is null)
+        {
+            _passwordHasher.Verify(request.Password, DummyHash);   // keep the timing constant
+            _logger.LogWarning("Failed sign-in for unknown e-mail {Email} from {Ip}.",
+                email, HttpContext.Connection.RemoteIpAddress);
+            return Unauthorized(new { message = "Invalid e-mail or password." });
+        }
+
+        if (!_passwordHasher.Verify(request.Password, user.PasswordHash))
+        {
+            _logger.LogWarning("Failed sign-in for {Email} from {Ip}.",
+                email, HttpContext.Connection.RemoteIpAddress);
+            return Unauthorized(new { message = "Invalid e-mail or password." });
+        }
+
+        var (token, expiresAt) = _tokenService.CreateToken(user, user.Student);
+        _logger.LogInformation("{Email} signed in as {Role}.", email, user.Role);
+
+        return Ok(new AuthResponse(token, expiresAt, user.Role,
+            user.Student?.FullName ?? user.Role, user.Student?.Id));
+    }
+
+    /// <summary>
+    /// The token is stateless, so signing out means the React app deletes it.
+    /// The endpoint exists so the action is logged and the client has one clear call to make.
+    /// </summary>
+    [Authorize]
+    [HttpPost("logout")]
+    public IActionResult Logout()
+    {
+        _logger.LogInformation("{Email} signed out.", User.Identity?.Name);
+        return NoContent();
+    }
+
+    /// <summary>Who am I? Used by the React app after a page refresh.</summary>
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<IActionResult> Me()
+    {
+        var id = int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var parsed)
+            ? parsed : 0;
+
+        var user = await _db.Users.Include(u => u.Student).FirstOrDefaultAsync(u => u.Id == id);
+        if (user is null)
+            return Unauthorized(new { message = "This account no longer exists." });
+
+        return Ok(new
+        {
+            role = user.Role,
+            email = user.Email,
+            displayName = user.Student?.FullName ?? user.Role,
+            studentId = user.Student?.Id
+        });
+    }
+
+    private static void Add(Dictionary<string, string[]> errors, string field, string? message)
+    {
+        if (message is not null)
+            errors[field] = new[] { message };
+    }
+}
+
+==================== backend/Services/TokenService.cs ====================
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.IdentityModel.Tokens;
+using SecureStudentPortal.Api.Models;
+
+namespace SecureStudentPortal.Api.Services;
+
+/// <summary>
+/// Creates the JWT that the React app sends back in the "Authorization: Bearer ..." header.
+/// The role inside the token is what [Authorize(Roles = "Admin")] checks.
+/// </summary>
+public class TokenService
+{
+    private readonly IConfiguration _configuration;
+
+    public TokenService(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    public (string Token, DateTime ExpiresAtUtc) CreateToken(User user, Student? student)
+    {
+        var section = _configuration.GetSection("Jwt");
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(section["Key"]!));
+        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        var expiresAt = DateTime.UtcNow.AddMinutes(int.TryParse(section["ExpiryMinutes"], out var minutes) ? minutes : 60);
+
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Email, user.Email),
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(ClaimTypes.Email, user.Email),
+            new(ClaimTypes.Role, user.Role)
+        };
+
+        if (student is not null)
+        {
+            claims.Add(new Claim("studentId", student.Id.ToString()));
+            claims.Add(new Claim(ClaimTypes.Name, student.FullName));
+        }
+        else
+        {
+            claims.Add(new Claim(ClaimTypes.Name, user.Role));
+        }
+
+        var token = new JwtSecurityToken(
+            issuer: section["Issuer"],
+            audience: section["Audience"],
+            claims: claims,
+            notBefore: DateTime.UtcNow,
+            expires: expiresAt,
+            signingCredentials: credentials);
+
+        return (new JwtSecurityTokenHandler().WriteToken(token), expiresAt);
+    }
+}
+
+==================== backend/Services/PasswordHasher.cs ====================
+namespace SecureStudentPortal.Api.Services;
+
+/// <summary>
+/// Passwords are HASHED with bcrypt (never encrypted, never stored in clear text).
+///
+/// Why a hash and not AES?
+///   Encryption is reversible - whoever holds the key can read every password.
+///   A hash is one-way and deliberately slow, so a stolen database cannot be
+///   turned back into passwords quickly.
+///
+/// Work factor 12 means 2^12 rounds: slow enough to make guessing expensive,
+/// fast enough to keep a normal login under ~0.3 s.
+/// </summary>
+public class PasswordHasher
+{
+    private const int WorkFactor = 12;
+
+    public string Hash(string password) =>
+        BCrypt.Net.BCrypt.HashPassword(password, workFactor: WorkFactor);
+
+    public bool Verify(string password, string storedHash)
+    {
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify(password, storedHash);
+        }
+        catch (Exception)
+        {
+            // A malformed hash in the database must never crash the login endpoint.
+            return false;
+        }
+    }
+}
+
+==================== backend/Services/EncryptionService.cs ====================
+using System.Security.Cryptography;
+using System.Text;
+
+namespace SecureStudentPortal.Api.Services;
+
+/// <summary>
+/// AES-256-GCM encryption for one sensitive field (the student's national ID).
+///
+/// Layout of the stored value (base64 of):
+///   [ 12 bytes nonce ][ ciphertext ][ 16 bytes authentication tag ]
+///
+/// GCM is an "authenticated" mode: if even one bit of the ciphertext is changed,
+/// decryption throws instead of returning garbage.
+/// </summary>
+public class EncryptionService
+{
+    private const int NonceSize = 12;   // 96 bits, the recommended size for GCM
+    private const int TagSize = 16;     // 128-bit authentication tag
+
+    private readonly byte[] _key;
+
+    public EncryptionService(KeyProvider keyProvider)
+    {
+        _key = keyProvider.Key;
+    }
+
+    public string Encrypt(string plainText)
+    {
+        if (string.IsNullOrEmpty(plainText))
+            throw new ArgumentException("Nothing to encrypt.", nameof(plainText));
+
+        var plainBytes = Encoding.UTF8.GetBytes(plainText);
+        var nonce = RandomNumberGenerator.GetBytes(NonceSize);
+        var cipherBytes = new byte[plainBytes.Length];
+        var tag = new byte[TagSize];
+
+        using var aes = new AesGcm(_key, TagSize);
+        aes.Encrypt(nonce, plainBytes, cipherBytes, tag);
+
+        var result = new byte[NonceSize + cipherBytes.Length + TagSize];
+        Buffer.BlockCopy(nonce, 0, result, 0, NonceSize);
+        Buffer.BlockCopy(cipherBytes, 0, result, NonceSize, cipherBytes.Length);
+        Buffer.BlockCopy(tag, 0, result, NonceSize + cipherBytes.Length, TagSize);
+
+        return Convert.ToBase64String(result);
+    }
+
+    public string Decrypt(string storedValue)
+    {
+        if (string.IsNullOrEmpty(storedValue))
+            return string.Empty;
+
+        var raw = Convert.FromBase64String(storedValue);
+        if (raw.Length < NonceSize + TagSize)
+            throw new CryptographicException("The encrypted value is too short to be valid.");
+
+        var nonce = new byte[NonceSize];
+        var tag = new byte[TagSize];
+        var cipherBytes = new byte[raw.Length - NonceSize - TagSize];
+
+        Buffer.BlockCopy(raw, 0, nonce, 0, NonceSize);
+        Buffer.BlockCopy(raw, NonceSize, cipherBytes, 0, cipherBytes.Length);
+        Buffer.BlockCopy(raw, NonceSize + cipherBytes.Length, tag, 0, TagSize);
+
+        var plainBytes = new byte[cipherBytes.Length];
+        using var aes = new AesGcm(_key, TagSize);
+        aes.Decrypt(nonce, cipherBytes, tag, plainBytes);   // throws if the data was tampered with
+
+        return Encoding.UTF8.GetString(plainBytes);
+    }
+
+    /// <summary>Shows only the last 4 digits: **********1234. Used for the admin view.</summary>
+    public static string Mask(string value) =>
+        string.IsNullOrEmpty(value) || value.Length <= 4
+            ? new string('*', 8)
+            : new string('*', value.Length - 4) + value[^4..];
+}
+
+==================== backend/Services/KeyProvider.cs ====================
+using System.Security.Cryptography;
+
+namespace SecureStudentPortal.Api.Services;
+
+/// <summary>
+/// Loads the AES-256 key from OUTSIDE the database and OUTSIDE the source code.
+///
+/// Order of precedence:
+///   1. Environment variable  SSP_AES_KEY   (base64 of 32 bytes)  - best for a demo machine
+///   2. Key file              Security:EncryptionKeyPath          - default: %APPDATA%\SecureStudentPortal\aes.key
+///   3. Generate a new key and save it to that file (first run only)
+///
+/// The key file must never be committed to git and must never live in the database.
+/// </summary>
+public class KeyProvider
+{
+    public const string EnvironmentVariableName = "SSP_AES_KEY";
+    private readonly ILogger<KeyProvider> _logger;
+
+    public byte[] Key { get; }
+    public string Source { get; }
+    public string KeyFilePath { get; }
+
+    public KeyProvider(IConfiguration configuration, IHostEnvironment environment, ILogger<KeyProvider> logger)
+    {
+        _logger = logger;
+
+        // Where the key file lives (a path outside the project by default).
+        var configuredPath = configuration["Security:EncryptionKeyPath"];
+        if (string.IsNullOrWhiteSpace(configuredPath))
+        {
+            configuredPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "SecureStudentPortal",
+                "aes.key");
+        }
+        KeyFilePath = Path.IsPathRooted(configuredPath)
+            ? configuredPath
+            : Path.Combine(environment.ContentRootPath, configuredPath);
+
+        // 1) Environment variable wins - it is the easiest way to move a key to another machine.
+        var fromEnvironment = Environment.GetEnvironmentVariable(EnvironmentVariableName);
+        if (!string.IsNullOrWhiteSpace(fromEnvironment))
+        {
+            Key = Convert.FromBase64String(fromEnvironment.Trim());
+            Source = $"environment variable {EnvironmentVariableName}";
+            EnsureKeyLength();
+            _logger.LogInformation("AES key loaded from the environment variable {Variable}.", EnvironmentVariableName);
+            return;
+        }
+
+        // 2) Key file on disk.
+        if (File.Exists(KeyFilePath))
+        {
+            Key = Convert.FromBase64String(File.ReadAllText(KeyFilePath).Trim());
+            Source = $"key file {KeyFilePath}";
+            EnsureKeyLength();
+            _logger.LogInformation("AES key loaded from {Path}.", KeyFilePath);
+            return;
+        }
+
+        // 3) First run: create one and store it outside the project folder.
+        Key = RandomNumberGenerator.GetBytes(32);
+        Directory.CreateDirectory(Path.GetDirectoryName(KeyFilePath)!);
+        File.WriteAllText(KeyFilePath, Convert.ToBase64String(Key));
+        Source = $"newly generated key file {KeyFilePath}";
+        _logger.LogWarning(
+            "No AES key found, so a new one was generated at {Path}. " +
+            "Keep this file safe: if it is lost, the encrypted national IDs can no longer be read.",
+            KeyFilePath);
+    }
+
+    private void EnsureKeyLength()
+    {
+        if (Key.Length != 32)
+            throw new InvalidOperationException("The AES-256 key must be exactly 32 bytes (base64 of 32 bytes).");
+    }
+}
+
+==================== backend/Validation/InputValidator.cs ====================
+using System.Text.RegularExpressions;
+
+namespace SecureStudentPortal.Api.Validation;
+
+/// <summary>
+/// Server-side input validation. Every method returns null when the value is
+/// acceptable, or a short message the user can understand.
+///
+/// Rule from the course: "assume all input is guilty until proven otherwise",
+/// and validate on the SERVER even when the browser already checks the form,
+/// because the browser can be bypassed (Postman, dev tools, a script).
+/// </summary>
+public static class InputValidator
+{
+    // E-mail: something@domain.tld - a general-purpose pattern, not a perfect RFC parser.
+    private static readonly Regex EmailRegex =
+        new(@"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$", RegexOptions.Compiled);
+
+    // Student number format used by the faculty: STU-2026-001
+    private static readonly Regex StudentNumberRegex =
+        new(@"^STU-\d{4}-\d{3}$", RegexOptions.Compiled);
+
+    // Egyptian mobile number: 01 followed by 0,1,2 or 5 then 8 digits.
+    private static readonly Regex PhoneRegex =
+        new(@"^01[0125][0-9]{8}$", RegexOptions.Compiled);
+
+    // Egyptian national ID: exactly 14 digits.
+    private static readonly Regex NationalIdRegex =
+        new(@"^[0-9]{14}$", RegexOptions.Compiled);
+
+    // Letters (any language), spaces, apostrophes, dots and dashes.
+    private static readonly Regex NameRegex =
+        new(@"^[\p{L}][\p{L}\s'.\-]{2,79}$", RegexOptions.Compiled);
+
+    public const int MinPasswordLength = 8;
+    public const int MaxPasswordLength = 72;   // bcrypt ignores everything after 72 bytes
+
+    public static string? ValidateEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return "E-mail is required.";
+        var value = email.Trim();
+        if (value.Length > 256) return "E-mail must be 256 characters or fewer.";
+        return EmailRegex.IsMatch(value) ? null : "Enter a valid e-mail address, for example name@example.com.";
+    }
+
+    public static string? ValidatePassword(string? password)
+    {
+        if (string.IsNullOrEmpty(password)) return "Password is required.";
+        if (password.Length < MinPasswordLength) return $"Password must be at least {MinPasswordLength} characters.";
+        if (password.Length > MaxPasswordLength) return $"Password must be {MaxPasswordLength} characters or fewer.";
+        if (!password.Any(char.IsUpper)) return "Password must contain at least one capital letter.";
+        if (!password.Any(char.IsLower)) return "Password must contain at least one small letter.";
+        if (!password.Any(char.IsDigit)) return "Password must contain at least one number.";
+        return null;
+    }
+
+    public static string? ValidateFullName(string? fullName)
+    {
+        if (string.IsNullOrWhiteSpace(fullName)) return "Full name is required.";
+        var value = fullName.Trim();
+        return NameRegex.IsMatch(value) ? null : "Full name must be 3-80 letters and contain no numbers.";
+    }
+
+    public static string? ValidateStudentNumber(string? studentNumber)
+    {
+        if (string.IsNullOrWhiteSpace(studentNumber)) return "Student number is required.";
+        return StudentNumberRegex.IsMatch(studentNumber.Trim())
+            ? null
+            : "Student number must look like STU-2026-001.";
+    }
+
+    public static string? ValidatePhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return null;      // optional field
+        return PhoneRegex.IsMatch(phone.Trim())
+            ? null
+            : "Phone must be an Egyptian mobile number such as 01012345678.";
+    }
+
+    public static string? ValidateNationalId(string? nationalId)
+    {
+        if (string.IsNullOrWhiteSpace(nationalId)) return "National ID is required.";
+        return NationalIdRegex.IsMatch(nationalId.Trim())
+            ? null
+            : "National ID must be exactly 14 digits.";
+    }
+
+    public static string? ValidateAddress(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return null;    // optional field
+        return address.Trim().Length <= 200 ? null : "Address must be 200 characters or fewer.";
+    }
+
+    public static string? ValidateDepartment(string? department)
+    {
+        if (string.IsNullOrWhiteSpace(department)) return "Department is required.";
+        var value = department.Trim();
+        if (value.Length > 64) return "Department must be 64 characters or fewer.";
+        return value.All(c => char.IsLetter(c) || char.IsWhiteSpace(c) || c is '-' or '&')
+            ? null
+            : "Department may only contain letters, spaces, '-' and '&'.";
+    }
+
+    public static string? ValidateLevel(int? level) =>
+        level is >= 1 and <= 5 ? null : "Level must be between 1 and 5.";
+
+    public static string? ValidateGpa(decimal? gpa) =>
+        gpa is >= 0 and <= 4 ? null : "GPA must be between 0.00 and 4.00.";
+
+    /// <summary>E-mails are stored and compared in lower case so "A@x.com" and "a@x.com" are one account.</summary>
+    public static string NormaliseEmail(string email) => email.Trim().ToLowerInvariant();
+}
+
+==================== backend/Middleware/ExceptionHandlingMiddleware.cs ====================
+using Microsoft.EntityFrameworkCore;
+
+namespace SecureStudentPortal.Api.Middleware;
+
+/// <summary>
+/// The single place where an unexpected exception is turned into a safe HTTP answer.
+///
+/// What the user gets:   a short, general message + a reference code
+/// What the log gets:    the full exception (stack trace, SQL error, inner exception)
+///
+/// The reference code is the bridge: the user can quote "REF 7F3A1C9B" to the
+/// administrator, and the administrator finds the details in logs\app-*.log
+/// without the details ever being sent to the browser.
+/// </summary>
+public class ExceptionHandlingMiddleware
+{
+    private readonly RequestDelegate _next;
+    private readonly ILogger<ExceptionHandlingMiddleware> _logger;
+
+    public ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
+    {
+        _next = next;
+        _logger = logger;
+    }
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        try
+        {
+            await _next(context);
+        }
+        catch (DbUpdateException exception)
+        {
+            var reference = NewReference();
+            _logger.LogError(exception, "Database update failed. Reference {Reference}. Path {Path}.",
+                reference, context.Request.Path);
+            await WriteAsync(context, StatusCodes.Status409Conflict,
+                "The data could not be saved. Please check the values and try again.", reference);
+        }
+        catch (Exception exception)
+        {
+            var reference = NewReference();
+            _logger.LogError(exception, "Unhandled exception. Reference {Reference}. Path {Path}. Method {Method}.",
+                reference, context.Request.Path, context.Request.Method);
+            await WriteAsync(context, StatusCodes.Status500InternalServerError,
+                "Something went wrong on our side. Please try again later.", reference);
+        }
+    }
+
+    private static string NewReference() =>
+        Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+    private static async Task WriteAsync(HttpContext context, int statusCode, string message, string reference)
+    {
+        if (context.Response.HasStarted)
+            return;
+
+        context.Response.Clear();
+        context.Response.StatusCode = statusCode;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new { message, reference });
+    }
+}
+
+==================== backend/Controllers/SecurityDemoController.cs ====================
+using System.Data;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SecureStudentPortal.Api.Data;
+using SecureStudentPortal.Api.Models;
+using SecureStudentPortal.Api.Services;
+
+namespace SecureStudentPortal.Api.Controllers;
+
+/// <summary>
+/// Three small endpoints used only to DEMONSTRATE the security requirements in
+/// front of the class. They are administrator-only, and the unsafe one is switched
+/// off unless the configuration says Demo:EnableUnsafeEndpoints = true
+/// (it is true only in appsettings.Development.json).
+///
+/// Run this on a local test database only.
+/// </summary>
+[ApiController]
+[Authorize(Roles = Roles.Admin)]
+[Route("api/security-demo")]
+public class SecurityDemoController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly EncryptionService _encryption;
+    private readonly IConfiguration _configuration;
+    private readonly ILogger<SecurityDemoController> _logger;
+
+    public SecurityDemoController(AppDbContext db, EncryptionService encryption, IConfiguration configuration,
+        ILogger<SecurityDemoController> logger)
+    {
+        _db = db;
+        _encryption = encryption;
+        _configuration = configuration;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// SQL injection, side by side: the same search written the wrong way and the right way.
+    /// GET /api/security-demo/sql-injection?term=Ali
+    /// </summary>
+    [HttpGet("sql-injection")]
+    public async Task<IActionResult> SqlInjection([FromQuery] string term = "Ali")
+    {
+        var unsafeEnabled = _configuration.GetValue<bool>("Demo:EnableUnsafeEndpoints");
+
+        object? unsafeResult = null;
+        if (unsafeEnabled)
+        {
+            // ------------------------------------------------------------------
+            // THE WRONG WAY: the user's text is glued into the SQL statement.
+            // With term =  ' OR '1'='1   the WHERE clause becomes always true.
+            // ------------------------------------------------------------------
+            var unsafeSql = "SELECT StudentNumber, FullName FROM Students WHERE FullName LIKE '%" + term + "%'";
+            try
+            {
+                unsafeResult = new
+                {
+                    sql = unsafeSql,
+                    rows = await RunAsync(unsafeSql, null)
+                };
+            }
+            catch (Exception exception)
+            {
+                // Even the error message leaks information here - that is part of the lesson.
+                unsafeResult = new { sql = unsafeSql, error = exception.Message };
+            }
+        }
+
+        // ----------------------------------------------------------------------
+        // THE RIGHT WAY: the text travels as a parameter, never as SQL code.
+        // The database treats  ' OR '1'='1  as a literal name to look for.
+        // ----------------------------------------------------------------------
+        const string safeSql = "SELECT StudentNumber, FullName FROM Students WHERE FullName LIKE @term";
+        var safeRows = await RunAsync(safeSql, "%" + term + "%");
+
+        return Ok(new
+        {
+            term,
+            unsafeEnabled,
+            @unsafe = unsafeResult,
+            safe = new { sql = safeSql, parameter = "%" + term + "%", rows = safeRows }
+        });
+    }
+
+    /// <summary>
+    /// Shows what is really stored for the encrypted field, next to the decrypted value.
+    /// GET /api/security-demo/encryption-sample?studentId=1
+    /// </summary>
+    [HttpGet("encryption-sample")]
+    public async Task<IActionResult> EncryptionSample([FromQuery] int studentId = 1)
+    {
+        var student = await _db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.Id == studentId);
+        if (student is null) return NotFound(new { message = "Student not found." });
+
+        return Ok(new
+        {
+            studentNumber = student.StudentNumber,
+            storedInDatabase = student.NationalIdEncrypted,
+            decryptedInMemory = _encryption.Decrypt(student.NationalIdEncrypted),
+            algorithm = "AES-256-GCM (12-byte nonce + ciphertext + 16-byte tag, base64)",
+            note = "The database only ever holds the base64 blob. Without the key file nothing can be read back."
+        });
+    }
+
+    /// <summary>
+    /// Deliberately throws an exception so you can show what the user sees (a short
+    /// message plus a reference) and what the log keeps (the full stack trace).
+    /// GET /api/security-demo/crash
+    /// </summary>
+    [HttpGet("crash")]
+    public IActionResult Crash()
+    {
+        _logger.LogInformation("Error-handling demonstration triggered by {Admin}.", User.Identity?.Name);
+        throw new InvalidOperationException(
+            "Demonstration exception: this message is only written to the application log, never sent to the browser.");
+    }
+
+    private async Task<List<string>> RunAsync(string sql, string? parameterValue)
+    {
+        var rows = new List<string>();
+        var connection = _db.Database.GetDbConnection();
+        var openedHere = connection.State != ConnectionState.Open;
+        if (openedHere) await connection.OpenAsync();
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+
+            if (parameterValue is not null)
+            {
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = "@term";
+                parameter.Value = parameterValue;
+                command.Parameters.Add(parameter);
+            }
+
+            await using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                rows.Add($"{reader.GetValue(0)} - {reader.GetValue(1)}");
+        }
+        finally
+        {
+            if (openedHere) await connection.CloseAsync();
+        }
+
+        return rows;
+    }
+}
+
+==================== backend/Data/AppDbContext.cs ====================
+using Microsoft.EntityFrameworkCore;
+using SecureStudentPortal.Api.Models;
+
+namespace SecureStudentPortal.Api.Data;
+
+/// <summary>
+/// The whole database model of the project: three small tables.
+/// Users -> Students -> Grades.
+/// </summary>
+public class AppDbContext : DbContext
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Student> Students => Set<Student>();
+    public DbSet<Grade> Grades => Set<Grade>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>(entity =>
+        {
+            entity.HasKey(u => u.Id);
+            entity.Property(u => u.Email).HasMaxLength(256).IsRequired();
+            entity.HasIndex(u => u.Email).IsUnique();          // one account per e-mail
+            entity.Property(u => u.PasswordHash).HasMaxLength(256).IsRequired();
+            entity.Property(u => u.Role).HasMaxLength(16).IsRequired();
+        });
+
+        modelBuilder.Entity<Student>(entity =>
+        {
+            entity.HasKey(s => s.Id);
+            entity.Property(s => s.StudentNumber).HasMaxLength(32).IsRequired();
+            entity.HasIndex(s => s.StudentNumber).IsUnique();
+            entity.HasIndex(s => s.UserId).IsUnique();          // one student profile per account
+            entity.Property(s => s.FullName).HasMaxLength(128).IsRequired();
+            entity.Property(s => s.Department).HasMaxLength(64);
+            entity.Property(s => s.Phone).HasMaxLength(20);
+            entity.Property(s => s.Address).HasMaxLength(256);
+            entity.Property(s => s.Gpa).HasPrecision(3, 2);
+            // 12-byte nonce + 14-char ID + 16-byte tag, base64 encoded
+            entity.Property(s => s.NationalIdEncrypted).HasMaxLength(512).IsRequired();
+
+            entity.HasOne(s => s.User)
+                  .WithOne(u => u.Student)
+                  .HasForeignKey<Student>(s => s.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Grade>(entity =>
+        {
+            entity.HasKey(g => g.Id);
+            entity.Property(g => g.CourseName).HasMaxLength(96).IsRequired();
+            entity.Property(g => g.Semester).HasMaxLength(32);
+            entity.Property(g => g.Score).HasPrecision(5, 2);
+
+            entity.HasOne(g => g.Student)
+                  .WithMany(s => s.Grades)
+                  .HasForeignKey(g => g.StudentId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        base.OnModelCreating(modelBuilder);
+    }
+}
+
+==================== backend/Controllers/AdminController.cs ====================
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SecureStudentPortal.Api.Data;
+using SecureStudentPortal.Api.Dtos;
+using SecureStudentPortal.Api.Models;
+using SecureStudentPortal.Api.Services;
+using SecureStudentPortal.Api.Validation;
+
+namespace SecureStudentPortal.Api.Controllers;
+
+/// <summary>
+/// Administrator dashboard: list, search, add, edit and delete student records.
+/// The [Authorize(Roles = Roles.Admin)] attribute is the access control: a student
+/// token gets 403 Forbidden before any of this code runs.
+/// </summary>
+[ApiController]
+[Authorize(Roles = Roles.Admin)]
+[Route("api/admin")]
+public class AdminController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly EncryptionService _encryption;
+    private readonly PasswordHasher _passwordHasher;
+    private readonly ILogger<AdminController> _logger;
+
+    public AdminController(AppDbContext db, EncryptionService encryption, PasswordHasher passwordHasher,
+        ILogger<AdminController> logger)
+    {
+        _db = db;
+        _encryption = encryption;
+        _passwordHasher = passwordHasher;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Search by name or student number.
+    /// EF.Functions.Like sends the search text as a PARAMETER, so a value such as
+    ///  ' OR 1=1 --  is searched for literally and never changes the SQL statement.
+    /// </summary>
+    [HttpGet("students")]
+    public async Task<IActionResult> GetStudents([FromQuery] string? search, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    {
+        page = page < 1 ? 1 : page;
+        pageSize = pageSize is < 1 or > 100 ? 20 : pageSize;
+
+        var query = _db.Students.Include(s => s.User).Include(s => s.Grades).AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(s =>
+                EF.Functions.Like(s.FullName, $"%{term}%") ||
+                EF.Functions.Like(s.StudentNumber, $"%{term}%"));
+        }
+
+        var total = await query.CountAsync();
+
+        var items = await query
+            .OrderBy(s => s.StudentNumber)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        return Ok(new PagedResult<AdminStudentDto>(items.Select(ToDto).ToList(), total));
+    }
+
+    [HttpGet("students/{id:int}")]
+    public async Task<IActionResult> GetStudent(int id)
+    {
+        var student = await _db.Students.Include(s => s.User).Include(s => s.Grades)
+            .FirstOrDefaultAsync(s => s.Id == id);
+        if (student is null) return NotFound(new { message = "Student not found." });
+        return Ok(ToDto(student));
+    }
+
+    [HttpGet("stats")]
+    public async Task<IActionResult> GetStats()
+    {
+        var students = await _db.Students.CountAsync();
+        var grades = await _db.Grades.CountAsync();
+
+        // The average is computed in memory on purpose: the SQLite provider cannot translate
+        // AVG() over a decimal column, and this way SQL Server and SQLite return the same number.
+        var gpas = await _db.Students.Select(s => s.Gpa).ToListAsync();
+        var averageGpa = gpas.Count == 0 ? 0 : Math.Round(gpas.Average(), 2);
+
+        return Ok(new { students, grades, averageGpa });
+    }
+
+    [HttpPost("students")]
+    public async Task<IActionResult> CreateStudent([FromBody] CreateStudentRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+        Add(errors, "fullName", InputValidator.ValidateFullName(request.FullName));
+        Add(errors, "email", InputValidator.ValidateEmail(request.Email));
+        Add(errors, "studentNumber", InputValidator.ValidateStudentNumber(request.StudentNumber));
+        Add(errors, "nationalId", InputValidator.ValidateNationalId(request.NationalId));
+        Add(errors, "department", InputValidator.ValidateDepartment(request.Department));
+        Add(errors, "level", InputValidator.ValidateLevel(request.Level));
+        Add(errors, "gpa", InputValidator.ValidateGpa(request.Gpa ?? 0m));
+        Add(errors, "phone", InputValidator.ValidatePhone(request.Phone));
+        Add(errors, "address", InputValidator.ValidateAddress(request.Address));
+        if (!string.IsNullOrWhiteSpace(request.InitialPassword))
+            Add(errors, "initialPassword", InputValidator.ValidatePassword(request.InitialPassword));
+
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
+        var email = InputValidator.NormaliseEmail(request.Email!);
+        var studentNumber = request.StudentNumber!.Trim().ToUpperInvariant();
+
+        if (await _db.Users.AnyAsync(u => u.Email == email))
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            { ["email"] = new[] { "An account with this e-mail already exists." } }));
+
+        if (await _db.Students.AnyAsync(s => s.StudentNumber == studentNumber))
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            { ["studentNumber"] = new[] { "This student number is already registered." } }));
+
+        var user = new User
+        {
+            Email = email,
+            PasswordHash = _passwordHasher.Hash(
+                string.IsNullOrWhiteSpace(request.InitialPassword) ? "Student@12345" : request.InitialPassword!),
+            Role = Roles.Student
+        };
+
+        var student = new Student
+        {
+            StudentNumber = studentNumber,
+            FullName = request.FullName!.Trim(),
+            Department = request.Department!.Trim(),
+            Level = request.Level ?? 1,
+            Gpa = request.Gpa ?? 0m,
+            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+            NationalIdEncrypted = _encryption.Encrypt(request.NationalId!.Trim())
+        };
+
+        user.Student = student;
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+
+        _logger.LogInformation("Administrator {Admin} created student {StudentNumber}.",
+            User.Identity?.Name, student.StudentNumber);
+
+        return StatusCode(StatusCodes.Status201Created, ToDto(student));
+    }
+
+    [HttpPut("students/{id:int}")]
+    public async Task<IActionResult> UpdateStudent(int id, [FromBody] UpdateStudentRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+        Add(errors, "fullName", InputValidator.ValidateFullName(request.FullName));
+        Add(errors, "department", InputValidator.ValidateDepartment(request.Department));
+        Add(errors, "level", InputValidator.ValidateLevel(request.Level));
+        Add(errors, "gpa", InputValidator.ValidateGpa(request.Gpa));
+        Add(errors, "phone", InputValidator.ValidatePhone(request.Phone));
+        Add(errors, "address", InputValidator.ValidateAddress(request.Address));
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
+        var student = await _db.Students.Include(s => s.User).Include(s => s.Grades)
+            .FirstOrDefaultAsync(s => s.Id == id);
+        if (student is null) return NotFound(new { message = "Student not found." });
+
+        student.FullName = request.FullName!.Trim();
+        student.Department = request.Department!.Trim();
+        student.Level = request.Level ?? student.Level;
+        student.Gpa = request.Gpa ?? student.Gpa;
+        student.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        student.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("Administrator {Admin} updated student {StudentNumber}.",
+            User.Identity?.Name, student.StudentNumber);
+
+        return Ok(ToDto(student));
+    }
+
+    [HttpDelete("students/{id:int}")]
+    public async Task<IActionResult> DeleteStudent(int id)
+    {
+        var student = await _db.Students.Include(s => s.User).FirstOrDefaultAsync(s => s.Id == id);
+        if (student is null) return NotFound(new { message = "Student not found." });
+
+        // The account and the profile are deleted together (cascade), grades follow.
+        if (student.User is not null) _db.Users.Remove(student.User);
+        else _db.Students.Remove(student);
+
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("Administrator {Admin} deleted student {StudentNumber}.",
+            User.Identity?.Name, student.StudentNumber);
+
+        return NoContent();
+    }
+
+    private AdminStudentDto ToDto(Student student) => new(
+        student.Id,
+        student.UserId,
+        student.StudentNumber,
+        student.FullName,
+        student.User?.Email ?? string.Empty,
+        student.Department,
+        student.Level,
+        student.Gpa,
+        student.Phone,
+        student.Address,
+        // The administrator may manage the record but does not need the full number.
+        EncryptionService.Mask(_encryption.Decrypt(student.NationalIdEncrypted)),
+        student.CreatedAtUtc,
+        student.Grades.Count);
+
+    private static void Add(Dictionary<string, string[]> errors, string field, string? message)
+    {
+        if (message is not null) errors[field] = new[] { message };
+    }
+}
+
+==================== backend/Controllers/ProfileController.cs ====================
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SecureStudentPortal.Api.Data;
+using SecureStudentPortal.Api.Dtos;
+using SecureStudentPortal.Api.Models;
+using SecureStudentPortal.Api.Services;
+using SecureStudentPortal.Api.Validation;
+
+namespace SecureStudentPortal.Api.Controllers;
+
+/// <summary>
+/// Everything a signed-in STUDENT may do with his own record.
+/// The student id comes from the token, never from the URL - so a student
+/// cannot ask for someone else's profile by changing a number.
+/// </summary>
+[ApiController]
+[Authorize(Roles = Roles.Student)]
+[Route("api/profile")]
+public class ProfileController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly EncryptionService _encryption;
+    private readonly PasswordHasher _passwordHasher;
+    private readonly ILogger<ProfileController> _logger;
+
+    public ProfileController(AppDbContext db, EncryptionService encryption, PasswordHasher passwordHasher,
+        ILogger<ProfileController> logger)
+    {
+        _db = db;
+        _encryption = encryption;
+        _passwordHasher = passwordHasher;
+        _logger = logger;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetProfile()
+    {
+        var studentId = CurrentStudentId();
+        if (studentId is null) return Unauthorized();
+
+        var student = await _db.Students
+            .Include(s => s.User)
+            .Include(s => s.Grades)
+            .FirstOrDefaultAsync(s => s.Id == studentId);
+
+        if (student is null) return NotFound(new { message = "Profile not found." });
+
+        return Ok(ToProfile(student));
+    }
+
+    /// <summary>Updates the two fields a student is allowed to change.</summary>
+    [HttpPut]
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest request)
+    {
+        var studentId = CurrentStudentId();
+        if (studentId is null) return Unauthorized();
+
+        var errors = new Dictionary<string, string[]>();
+        var phoneError = InputValidator.ValidatePhone(request.Phone);
+        var addressError = InputValidator.ValidateAddress(request.Address);
+        if (phoneError is not null) errors["phone"] = new[] { phoneError };
+        if (addressError is not null) errors["address"] = new[] { addressError };
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
+        var student = await _db.Students.Include(s => s.User).Include(s => s.Grades)
+            .FirstOrDefaultAsync(s => s.Id == studentId);
+        if (student is null) return NotFound(new { message = "Profile not found." });
+
+        // Only these two assignments exist - a request cannot touch the GPA or the role.
+        student.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        student.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("Student {StudentNumber} updated his contact details.", student.StudentNumber);
+
+        return Ok(ToProfile(student));
+    }
+
+    [HttpPut("password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        var studentId = CurrentStudentId();
+        if (studentId is null) return Unauthorized();
+
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrEmpty(request.CurrentPassword))
+            errors["currentPassword"] = new[] { "Enter your current password." };
+        var newPasswordError = InputValidator.ValidatePassword(request.NewPassword);
+        if (newPasswordError is not null) errors["newPassword"] = new[] { newPasswordError };
+        if (request.NewPassword != request.ConfirmPassword)
+            errors["confirmPassword"] = new[] { "The two passwords do not match." };
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
+        var student = await _db.Students.Include(s => s.User).FirstOrDefaultAsync(s => s.Id == studentId);
+        if (student?.User is null) return NotFound(new { message = "Profile not found." });
+
+        if (!_passwordHasher.Verify(request.CurrentPassword!, student.User.PasswordHash))
+            return BadRequest(new { message = "Your current password is not correct." });
+
+        student.User.PasswordHash = _passwordHasher.Hash(request.NewPassword!);
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("Student {StudentNumber} changed his password.", student.StudentNumber);
+
+        return NoContent();
+    }
+
+    [HttpGet("grades")]
+    public async Task<IActionResult> GetGrades()
+    {
+        var studentId = CurrentStudentId();
+        if (studentId is null) return Unauthorized();
+
+        var grades = await _db.Grades
+            .Where(g => g.StudentId == studentId)
+            .OrderBy(g => g.CourseName)
+            .Select(g => new GradeDto(g.Id, g.CourseName, g.CreditHours, g.Score, g.Semester))
+            .ToListAsync();
+
+        return Ok(grades);
+    }
+
+    private int? CurrentStudentId() =>
+        int.TryParse(User.FindFirst("studentId")?.Value, out var id) ? id : null;
+
+    private ProfileDto ToProfile(Student student) => new(
+        student.Id,
+        student.StudentNumber,
+        student.FullName,
+        student.User?.Email ?? string.Empty,
+        student.Department,
+        student.Level,
+        student.Gpa,
+        student.Phone,
+        student.Address,
+        // The owner is allowed to see his own national ID, so we decrypt it here.
+        _encryption.Decrypt(student.NationalIdEncrypted),
+        student.Grades
+            .OrderBy(g => g.CourseName)
+            .Select(g => new GradeDto(g.Id, g.CourseName, g.CreditHours, g.Score, g.Semester))
+            .ToList());
+}
+
+==================== frontend/src/api.js ====================
+// A very small wrapper around fetch.
+// Every request goes through here so the token handling lives in one place.
+
+const BASE = import.meta.env.VITE_API_BASE ?? '';
+
+export class ApiError extends Error {
+  constructor(message, status, fields, reference) {
+    super(message);
+    this.status = status;
+    this.fields = fields ?? {};
+    // The short code the server prints in the log next to the full error details.
+    this.reference = reference;
+  }
+}
+
+export function getToken() {
+  return localStorage.getItem('ssp_token');
+}
+
+export function setSession(token, user) {
+  localStorage.setItem('ssp_token', token);
+  localStorage.setItem('ssp_user', JSON.stringify(user));
+}
+
+export function clearSession() {
+  localStorage.removeItem('ssp_token');
+  localStorage.removeItem('ssp_user');
+}
+
+export function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem('ssp_user') ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+/** Reads the message out of either { message } or an ASP.NET validation problem { errors }. */
+function readError(data) {
+  if (!data) return { message: 'Something went wrong. Please try again.', fields: {}, reference: null };
+  if (data.errors) {
+    const fields = {};
+    Object.entries(data.errors).forEach(([key, value]) => {
+      const name = key.charAt(0).toLowerCase() + key.slice(1);
+      fields[name] = Array.isArray(value) ? value[0] : String(value);
+    });
+    const first = Object.values(fields)[0];
+    return { message: first ?? 'Please check the highlighted fields.', fields, reference: data.reference ?? null };
+  }
+  return {
+    message: data.message ?? data.title ?? 'Something went wrong. Please try again.',
+    fields: {},
+    reference: data.reference ?? null
+  };
+}
+
+export async function api(path, { method = 'GET', body, auth = true } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  const token = getToken();
+  if (auth && token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+
+  if (response.status === 204) return null;
+
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+
+  if (!response.ok) {
+    const { message, fields, reference } = readError(data);
+    if (response.status === 401) clearSession();
+    throw new ApiError(message, response.status, fields, reference);
+  }
+
+  return data;
+}
+
+export const authApi = {
+  login: (email, password) => api('/api/auth/login', { method: 'POST', body: { email, password }, auth: false }),
+  register: (payload) => api('/api/auth/register', { method: 'POST', body: payload, auth: false }),
+  logout: () => api('/api/auth/logout', { method: 'POST' })
+};
+
+export const profileApi = {
+  get: () => api('/api/profile'),
+  update: (payload) => api('/api/profile', { method: 'PUT', body: payload }),
+  changePassword: (payload) => api('/api/profile/password', { method: 'PUT', body: payload })
+};
+
+export const adminApi = {
+  students: (search = '') => api(`/api/admin/students?search=${encodeURIComponent(search)}`),
+  stats: () => api('/api/admin/stats'),
+  create: (payload) => api('/api/admin/students', { method: 'POST', body: payload }),
+  update: (id, payload) => api(`/api/admin/students/${id}`, { method: 'PUT', body: payload }),
+  remove: (id) => api(`/api/admin/students/${id}`, { method: 'DELETE' })
+};
+
+export const demoApi = {
+  sqlInjection: (term) => api(`/api/security-demo/sql-injection?term=${encodeURIComponent(term)}`),
+  encryption: (studentId = 1) => api(`/api/security-demo/encryption-sample?studentId=${studentId}`),
+  crash: () => api('/api/security-demo/crash')
+};
+
+==================== frontend/src/pages/Register.jsx ====================
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { authApi } from '../api.js';
+import { useAuth } from '../auth.jsx';
+
+const emptyForm = {
+  fullName: '',
+  email: '',
+  studentNumber: '',
+  nationalId: '',
+  phone: '',
+  password: '',
+  confirmPassword: ''
+};
+
+// The browser checks the same rules as the server so the user gets an answer
+// immediately. The server still checks everything again - this copy is a
+// convenience, never a security control.
+function validate(form) {
+  const errors = {};
+  if (form.fullName.trim().length < 3) errors.fullName = 'Enter your full name.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email)) errors.email = 'Enter a valid e-mail address.';
+  if (!/^STU-\d{4}-\d{3}$/.test(form.studentNumber.toUpperCase())) errors.studentNumber = 'Format: STU-2026-001';
+  if (!/^\d{14}$/.test(form.nationalId)) errors.nationalId = 'Exactly 14 digits.';
+  if (form.phone && !/^01[0125][0-9]{8}$/.test(form.phone)) errors.phone = 'Example: 01012345678';
+  if (form.password.length < 8) errors.password = 'At least 8 characters.';
+  else if (!/[A-Z]/.test(form.password)) errors.password = 'Add one capital letter.';
+  else if (!/[a-z]/.test(form.password)) errors.password = 'Add one small letter.';
+  else if (!/[0-9]/.test(form.password)) errors.password = 'Add one number.';
+  if (form.password !== form.confirmPassword) errors.confirmPassword = 'The two passwords do not match.';
+  return errors;
+}
+
+export default function Register() {
+  const [form, setForm] = useState(emptyForm);
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { signIn } = useAuth();
+  const navigate = useNavigate();
+
+  function update(name, value) {
+    setForm((current) => ({ ...current, [name]: value }));
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError('');
+    const localErrors = validate(form);
+    setErrors(localErrors);
+    if (Object.keys(localErrors).length > 0) return;
+
+    setBusy(true);
+    try {
+      const session = await authApi.register(form);
+      signIn(session);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err.message);
+      setErrors(err.fields ?? {});
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = (name, label, props = {}) => (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        value={form[name]}
+        onChange={(event) => update(name, event.target.value)}
+        className={errors[name] ? 'input-invalid' : ''}
+        {...props}
+      />
+      {errors[name] && <em className="field-error">{errors[name]}</em>}
+    </label>
+  );
+
+  return (
+    <div className="auth-shell">
+      <section className="auth-hero">
+        <div className="auth-hero-inner">
+          <span className="pill">New student</span>
+          <h1>Create your account</h1>
+          <p>
+            Everything you type here is validated twice: once in the browser for a quick message, and once on
+            the server because the browser can always be bypassed.
+          </p>
+          <ul className="hero-list">
+            <li>Student number must look like <b>STU-2026-001</b></li>
+            <li>Password: 8+ characters, upper case, lower case, number</li>
+            <li>National ID: 14 digits, stored <b>encrypted</b> with AES-256-GCM</li>
+          </ul>
+        </div>
+      </section>
+
+      <section className="auth-panel">
+        <form className="card auth-card" onSubmit={handleSubmit} noValidate>
+          <h2>Registration</h2>
+          <p className="muted">All fields marked with a rule are checked on the server.</p>
+
+          {error && <div className="alert alert-error">{error}</div>}
+
+          {field('fullName', 'Full name', { placeholder: 'Antonios Reda' })}
+          {field('email', 'E-mail', { type: 'email', placeholder: 'name@student.local' })}
+          {field('studentNumber', 'Student number', { placeholder: 'STU-2026-007' })}
+          {field('nationalId', 'National ID', { placeholder: '14 digits', inputMode: 'numeric' })}
+          {field('phone', 'Mobile (optional)', { placeholder: '01012345678' })}
+          {field('password', 'Password', { type: 'password' })}
+          {field('confirmPassword', 'Confirm password', { type: 'password' })}
+
+          <button className="btn btn-primary btn-block" disabled={busy}>
+            {busy ? 'Creating accountâ€¦' : 'Create account'}
+          </button>
+
+          <p className="muted center">
+            Already registered? <Link to="/login">Sign in</Link>
+          </p>
+        </form>
+      </section>
+    </div>
+  );
+}
+
